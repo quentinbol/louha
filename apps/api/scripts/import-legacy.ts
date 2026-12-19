@@ -3,7 +3,7 @@
  *
  * Usage: bun run db:import [path/to/data] [--reset]
  *   path   folder containing SCHEMA.json (or DATA_DIR env, default: <repo>/data/data)
- *   --reset  wipe every table first (refused otherwise if the database already has data)
+ *   --reset  wipe every table except users first (refused otherwise if the database already has data)
  *
  * Paris (Sellsy/Sage) and Lyon (EBP/paper) exports are normalized into the same tables.
  * Legacy IDs are kept in each table's `reference` column.
@@ -30,6 +30,7 @@ import {
   Quote,
   TeamsMessage,
   TechnicianShift,
+  User,
   VanStockItem,
   WarrantyClaim,
 } from "../src/database/entities";
@@ -287,7 +288,9 @@ const run = async () => {
   const runner = AppDataSource.createQueryRunner();
   await runner.connect();
 
-  const tables = AppDataSource.entityMetadatas.map((meta) => `"${meta.tableName}"`);
+  const tables = AppDataSource.entityMetadatas
+    .filter((meta) => meta.target !== User) // --reset must not delete the accounts
+    .map((meta) => `"${meta.tableName}"`);
   const [{ count }] = await runner.query(`SELECT count(*)::int AS count FROM "clients"`);
   if (count > 0 && !reset) {
     throw new Error("The database already contains data. Re-run with --reset to wipe it first.");

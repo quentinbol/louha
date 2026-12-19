@@ -1,12 +1,12 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { fetchApi } from "@/lib/session/api-token";
 import { apiUrl } from "@/lib/session/api-url";
+import { fetchApi } from "@/lib/session/fetch-api";
 
 /** Accounts and passwords: never reachable from the app, which anyone can open without a login. */
 const BLOCKED = /^\/+(auth|users)(\/|$)/;
 
 /**
- * Relays the browser's calls to the Louha API with the app's own token, which never
+ * Relays the browser's calls to the Louha API with the app's own key, which never
  * reaches client code. Each path segment is encoded: a call can only reach API_URL.
  */
 async function relay(request: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {

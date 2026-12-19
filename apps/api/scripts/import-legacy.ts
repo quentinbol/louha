@@ -3,7 +3,7 @@
  *
  * Usage: bun run db:import [path/to/data] [--reset]
  *   path   folder containing SCHEMA.json (or DATA_DIR env, default: <repo>/data/data)
- *   --reset  wipe every table except users and email templates first (refused otherwise if the database already has data)
+ *   --reset  wipe every table except users, email templates and AI conversations first (refused otherwise if the database already has data)
  *
  * Paris (Sellsy/Sage) and Lyon (EBP/paper) exports are normalized into the same tables.
  * Legacy IDs are kept in each table's `reference` column.
@@ -17,6 +17,8 @@ import { endOfTerm } from "../src/common/dates";
 import { categorizeEmail as categorize, normalize } from "../src/common/text";
 import { AppDataSource } from "../src/database/data-source";
 import {
+  AiConversation,
+  AiMessage,
   Call,
   Client,
   Contract,
@@ -262,8 +264,9 @@ const run = async () => {
   const runner = AppDataSource.createQueryRunner();
   await runner.connect();
 
+  const KEPT_BY_RESET = [User, EmailTemplate, AiConversation, AiMessage];
   const tables = AppDataSource.entityMetadatas
-    .filter((meta) => meta.target !== User && meta.target !== EmailTemplate) // kept by --reset
+    .filter((meta) => !KEPT_BY_RESET.some((entity) => entity === meta.target))
     .map((meta) => `"${meta.tableName}"`);
   const [{ count }] = await runner.query(`SELECT count(*)::int AS count FROM "clients"`);
   if (count > 0 && !reset) {

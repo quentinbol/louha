@@ -1,4 +1,6 @@
 import { Activity } from "./activity.entity";
+import { AiConversation } from "./ai-conversation.entity";
+import { AiMessage } from "./ai-message.entity";
 import { Call } from "./call.entity";
 import { Client } from "./client.entity";
 import { Contract } from "./contract.entity";
@@ -24,6 +26,8 @@ import { WarrantyClaim } from "./warranty-claim.entity";
 
 export {
   Activity,
+  AiConversation,
+  AiMessage,
   Call,
   Client,
   Contract,
@@ -50,6 +54,8 @@ export {
 
 export const entities = [
   Activity,
+  AiConversation,
+  AiMessage,
   Call,
   Client,
   Contract,

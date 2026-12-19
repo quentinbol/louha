@@ -21,7 +21,7 @@ export const aiController = new Elysia({ prefix: "/ai", tags: ["ai"] })
     {
       body: t.Object({ messages: t.Array(message, { minItems: 1, maxItems: 50 }) }),
       detail: {
-        summary: "Ask Claude. Stateless: send the whole conversation each time",
+        summary: "Ask Claude without saving anything. For a saved chat, see /ai/conversations",
       },
     },
   );

@@ -30,7 +30,7 @@ services:
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3002}
       JWT_SECRET: ${JWT_SECRET:-local-development-secret-do-not-use-in-production}
       JWT_TTL_SECONDS: ${JWT_TTL_SECONDS:-}
-      CLAUDE_API_KEY: ${CLAUDE_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     ports:
       - "8082:8082"
     depends_on:

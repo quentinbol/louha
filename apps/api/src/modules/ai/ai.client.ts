@@ -10,9 +10,9 @@ const MAX_RETRIES = 1;
 /** Longest a Claude call can take, retry and backoff included. */
 export const AI_MAX_WAIT_SECONDS = (ATTEMPT_TIMEOUT_MS / 1000) * (MAX_RETRIES + 1) + 10;
 
-const client = env.CLAUDE_API_KEY
+const client = env.ANTHROPIC_API_KEY
   ? new Anthropic({
-      apiKey: env.CLAUDE_API_KEY,
+      apiKey: env.ANTHROPIC_API_KEY,
       timeout: ATTEMPT_TIMEOUT_MS,
       maxRetries: MAX_RETRIES,
     })
@@ -22,7 +22,7 @@ export const isAiConfigured = client !== null;
 
 /** Shared Claude client. The API starts without a key: only the /ai routes answer 503. */
 export const getAiClient = () => {
-  if (!client) throw new HttpError(503, "AI is not configured (CLAUDE_API_KEY)");
+  if (!client) throw new HttpError(503, "AI is not configured (ANTHROPIC_API_KEY)");
   return client;
 };
 

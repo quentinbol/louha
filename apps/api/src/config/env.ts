@@ -57,7 +57,7 @@ export const env = {
   TEAMS_SYNC_INTERVAL_SECONDS: Number(Bun.env.TEAMS_SYNC_INTERVAL_SECONDS ?? 60),
   TEAMS_SYNC_LOOKBACK_DAYS: Number(Bun.env.TEAMS_SYNC_LOOKBACK_DAYS ?? 7),
   /** Claude API key (/ai routes). Server-side only, never sent to the frontend. */
-  CLAUDE_API_KEY: Bun.env.CLAUDE_API_KEY || null,
+  ANTHROPIC_API_KEY: Bun.env.ANTHROPIC_API_KEY || null,
 } as const;
 
 export const isProduction = env.NODE_ENV === "production";

@@ -38,6 +38,9 @@
   --info: #1d4ed8;
   --info-soft: #eff4ff;
 
+  /* Séries des graphiques, toujours dans cet ordre (lisible en cas de daltonisme). */
+  --chart-6: #008a17;
+
   --sidebar: #ffffff;
   --sidebar-foreground: #3f4451;
   --sidebar-primary: #2563eb;

@@ -1,6 +1,7 @@
-import { RotateCcw } from "lucide-react";
+import { CornerDownRight, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { AnswerText } from "./answer-text";
+import { AnswerText } from "./answer/answer-text";
+import { splitFollowUps, toPlainAnswer } from "./answer/blocks";
 import { type Answer, type Exchange, sourceLabels } from "./conversation";
 import { CopyButton } from "./copy-button";
 import { Orb } from "./orb";
@@ -40,7 +41,33 @@ const Arrow = () => (
   </svg>
 );
 
-function AnswerBody({ answer, onRetry }: { answer: Answer; onRetry?: () => void }) {
+/** Questions Claude suggests asking next. */
+function FollowUps({ questions, onAsk }: { questions: string[]; onAsk: (q: string) => void }) {
+  return (
+    <ul aria-label="Questions suivantes" className="flex flex-col items-start gap-1.5">
+      {questions.map((question) => (
+        <li key={question}>
+          <button
+            type="button"
+            onClick={() => onAsk(question)}
+            className="flex items-center gap-2 rounded-lg border bg-card px-3 py-1.5 text-left text-[13px] shadow-xs transition-colors hover:border-primary/40 hover:text-primary"
+          >
+            <CornerDownRight className="size-3.5 shrink-0 text-muted-foreground" />
+            {question}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+interface AnswerBodyProps {
+  answer: Answer;
+  onRetry?: () => void;
+  onAsk?: (question: string) => void;
+}
+
+function AnswerBody({ answer, onRetry, onAsk }: AnswerBodyProps) {
   if (answer.status === "pending") {
     return <p className="animate-pulse text-sm text-muted-foreground">Rédaction de la réponse…</p>;
   }
@@ -59,26 +86,35 @@ function AnswerBody({ answer, onRetry }: { answer: Answer; onRetry?: () => void 
       </div>
     );
   }
+  const { text, followUps } = splitFollowUps(answer.text);
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3 motion-safe:animate-in motion-safe:duration-300 motion-safe:fade-in">
       <Sources labels={sourceLabels(answer.toolCalls)} />
-      <AnswerText text={answer.text} />
+      <AnswerText text={text} />
       {answer.truncated && (
         <p className="text-xs text-warning">
           Réponse coupée : elle dépassait la longueur maximale.
         </p>
       )}
       <div className="-ml-1">
-        <CopyButton text={answer.text} />
+        <CopyButton text={toPlainAnswer(answer.text)} />
       </div>
+      {onAsk && followUps.length > 0 && <FollowUps questions={followUps} onAsk={onAsk} />}
     </div>
   );
 }
 
+interface ExchangeViewProps {
+  exchange: Exchange;
+  onRetry?: () => void;
+  /** Given on the last exchange only: follow-up questions continue from there. */
+  onAsk?: (question: string) => void;
+}
+
 /** One question, an arrow, and the assistant's answer below it. */
-export function ExchangeView({ exchange, onRetry }: { exchange: Exchange; onRetry?: () => void }) {
+export function ExchangeView({ exchange, onRetry, onAsk }: ExchangeViewProps) {
   return (
-    <article className="flex flex-col">
+    <article className="flex scroll-mt-4 flex-col">
       <div className="mb-3.5 flex items-center gap-2.5 text-[11px] text-muted-foreground">
         <i aria-hidden className="h-px flex-1 bg-border" />
         <span>{askedOn(exchange.askedAt)}</span>
@@ -92,9 +128,9 @@ export function ExchangeView({ exchange, onRetry }: { exchange: Exchange; onRetr
           <Orb state="composing" size={28} paused={exchange.answer.status !== "pending"} />
           <b className="text-[13px] font-semibold">Assistant</b>
         </div>
-        <div className="relative">
+        <div className="relative min-w-0">
           <Arrow />
-          <AnswerBody answer={exchange.answer} onRetry={onRetry} />
+          <AnswerBody answer={exchange.answer} onRetry={onRetry} onAsk={onAsk} />
         </div>
       </div>
     </article>

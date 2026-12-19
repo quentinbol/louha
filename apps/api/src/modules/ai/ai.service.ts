@@ -2,19 +2,11 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { badRequest, HttpError } from "../../common/http-error";
-import { LOUHA_INSTRUCTIONS, louhaTools } from "../mcp/tools";
+import { louhaTools } from "../mcp/tools";
 import { AI_MODEL, getAiClient, toHttpError } from "./ai.client";
+import { CHAT_SYSTEM } from "./chat.prompt";
 
 const MAX_TOKENS = 16_000;
-
-const CHAT_SYSTEM = `You are the assistant of Louha, a tool used by the staff of Brévane Froid & Cuisine.
-Answer briefly and concretely, in the user's language.
-
-${LOUHA_INSTRUCTIONS}
-
-You have read-only tools over the company's data (the same ones as the Louha MCP server): use them
-whenever a question is about a client, a contract, a figure, an email or the schedule, and base
-every number on what they return. If the tools do not have the answer, say so instead of guessing.`;
 
 /** Most tool rounds per question: enough for search -> card -> compare, without endless loops. */
 const MAX_TOOL_ROUNDS = 8;

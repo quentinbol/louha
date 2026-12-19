@@ -14,6 +14,7 @@ import { Proposal } from "./proposal.entity";
 import { Quote } from "./quote.entity";
 import { TeamsMessage } from "./teams-message.entity";
 import { TechnicianShift } from "./technician-shift.entity";
+import { User } from "./user.entity";
 import { VanStockItem } from "./van-stock-item.entity";
 import { WarrantyClaim } from "./warranty-claim.entity";
 
@@ -34,6 +35,7 @@ export {
   Quote,
   TeamsMessage,
   TechnicianShift,
+  User,
   VanStockItem,
   WarrantyClaim,
 };
@@ -55,6 +57,7 @@ export const entities = [
   Quote,
   TeamsMessage,
   TechnicianShift,
+  User,
   VanStockItem,
   WarrantyClaim,
 ];

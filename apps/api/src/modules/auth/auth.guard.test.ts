@@ -4,12 +4,24 @@ import { SignJWT } from "jose";
 // No database needed: every request below is rejected before reaching a handler.
 process.env.DATABASE_URL ??= "postgres://unused";
 process.env.JWT_SECRET = "test-secret-test-secret-test-secret";
+process.env.RESEND_API_KEY = "re_test";
+process.env.RESEND_WEBHOOK_SECRET = `whsec_${btoa("test-webhook-secret")}`;
 const { app } = await import("../../app");
 
 const PUBLIC = [
   "GET /health",
   "POST /auth/signup",
   "POST /auth/login",
+  "POST /webhooks/resend",
+  // MCP sign-in (OAuth): /mcp itself stays protected, by its own tokens.
+  "GET /.well-known/oauth-protected-resource",
+  "GET /.well-known/oauth-protected-resource/mcp",
+  "GET /.well-known/oauth-authorization-server",
+  "GET /.well-known/openid-configuration",
+  "POST /oauth/register",
+  "GET /oauth/authorize",
+  "POST /oauth/authorize",
+  "POST /oauth/token",
   "GET /docs",
   "GET /docs/json",
 ];
@@ -58,4 +70,12 @@ test("forged, expired and unsigned tokens are rejected", async () => {
     expect((await getMe(`Bearer ${token}`)).status).toBe(401);
   }
   expect((await getMe("Basic abc")).status).toBe(401);
+});
+
+test("the public Resend webhook rejects unsigned calls", async () => {
+  const response = await app.handle(
+    new Request("http://localhost/webhooks/resend", { method: "POST", body: "{}" }),
+  );
+  expect(response.status).toBe(401);
+  expect(await response.json()).toEqual({ error: "Invalid webhook signature" });
 });

@@ -32,7 +32,12 @@ export const env = {
   /** "Today" for the contract computations. The dataset was exported on 2026-12-01. */
   REFERENCE_DATE: Bun.env.REFERENCE_DATE ?? "2026-12-01",
   /** Public URL of this API, used in links returned to AI assistants. */
-  PUBLIC_API_URL: Bun.env.PUBLIC_API_URL ?? "https://api.louha.fr",
+  PUBLIC_API_URL: (Bun.env.PUBLIC_API_URL ?? "https://api.louha.fr").replace(/\/+$/, ""),
+  /** Emails allowed to sign in to the MCP server (OAuth, one-time code by email). Empty = nobody. */
+  MCP_ALLOWED_EMAILS: (Bun.env.MCP_ALLOWED_EMAILS ?? "")
+    .split(",")
+    .map((email) => email.trim().toLowerCase())
+    .filter(Boolean),
   /** Resend (inbound emails). Server-side only. */
   RESEND_API_KEY: Bun.env.RESEND_API_KEY || null,
   /** Sender of outgoing emails; replies come back through Resend receiving on the same domain. */

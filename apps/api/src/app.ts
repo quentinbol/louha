@@ -10,6 +10,7 @@ import { brainController } from "./modules/brain/brain.controller";
 import { healthController } from "./modules/health/health.controller";
 import { inboundController } from "./modules/inbound/inbound.controller";
 import { mcpController } from "./modules/mcp/mcp.controller";
+import { oauthController } from "./modules/mcp-auth/oauth.controller";
 import { outboundController } from "./modules/outbound/outbound.controller";
 import { resources } from "./modules/resources";
 
@@ -34,6 +35,7 @@ const app = new Elysia()
   .use(authController)
   .use(brainController)
   .use(aiController)
+  .use(oauthController)
   .use(mcpController)
   .use(inboundController)
   .use(outboundController);

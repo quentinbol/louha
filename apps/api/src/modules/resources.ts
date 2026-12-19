@@ -1,122 +1,40 @@
-import type { ObjectLiteral } from "typeorm";
-import { type CrudOptions, crudController } from "../common/crud/crud.controller";
-import { env } from "../config/env";
-import {
-  Activity,
-  Call,
-  Client,
-  Contract,
-  Document,
-  Email,
-  Employee,
-  Equipment,
-  Intervention,
-  InterventionPart,
-  Invoice,
-  Part,
-  Proposal,
-  Quote,
-  TeamsMessage,
-  TechnicianShift,
-  VanStockItem,
-  WarrantyClaim,
-} from "../database/entities";
+import { activitiesController } from "./activities/activities.controller";
+import { callsController } from "./calls/calls.controller";
+import { clientsController } from "./clients/clients.controller";
+import { contractsController } from "./contracts/contracts.controller";
+import { documentsController } from "./documents/documents.controller";
+import { emailsController } from "./emails/emails.controller";
+import { employeesController } from "./employees/employees.controller";
+import { equipmentController } from "./equipment/equipment.controller";
+import { interventionPartsController } from "./intervention-parts/intervention-parts.controller";
+import { interventionsController } from "./interventions/interventions.controller";
+import { invoicesController } from "./invoices/invoices.controller";
+import { partsController } from "./parts/parts.controller";
+import { proposalsController } from "./proposals/proposals.controller";
+import { quotesController } from "./quotes/quotes.controller";
+import { teamsMessagesController } from "./teams-messages/teams-messages.controller";
+import { technicianShiftsController } from "./technician-shifts/technician-shifts.controller";
+import { vanStockItemsController } from "./van-stock-items/van-stock-items.controller";
+import { warrantyClaimsController } from "./warranty-claims/warranty-claims.controller";
 
-/** Tables imported from the legacy exports: read-only when READ_ONLY_IMPORT=true. */
-const imported = <T extends ObjectLiteral>(options: CrudOptions<T>) =>
-  crudController({ ...options, writable: !env.READ_ONLY_IMPORT });
-
-/** CRUD endpoints for every table. */
+/** REST resources, one module per table. */
 export const resources = [
-  // App state: always writable.
-  crudController({ path: "/proposals", entity: Proposal, defaultSort: "-createdAt" }),
-  crudController({
-    path: "/activities",
-    entity: Activity,
-    search: ["text"],
-    defaultSort: "-createdAt",
-  }),
-
-  // Imported data.
-  imported({
-    path: "/clients",
-    entity: Client,
-    search: ["name", "reference", "siret", "city", "brand", "email"],
-    defaultSort: "name",
-  }),
-  imported({
-    path: "/contracts",
-    entity: Contract,
-    search: ["reference"],
-    defaultSort: "endDate",
-  }),
-  imported({
-    path: "/equipment",
-    entity: Equipment,
-    search: ["reference", "type", "brand", "model", "serialNumber"],
-    defaultSort: "reference",
-  }),
-  imported({
-    path: "/interventions",
-    entity: Intervention,
-    search: ["reference", "reportedSymptom", "report", "equipmentLabel"],
-    defaultSort: "-scheduledDate",
-  }),
-  imported({ path: "/intervention-parts", entity: InterventionPart }),
-  imported({
-    path: "/quotes",
-    entity: Quote,
-    search: ["reference", "subject"],
-    defaultSort: "-requestedOn",
-  }),
-  imported({
-    path: "/invoices",
-    entity: Invoice,
-    search: ["reference", "clientLabel"],
-    defaultSort: "-issuedOn",
-  }),
-  imported({
-    path: "/employees",
-    entity: Employee,
-    search: ["firstName", "lastName", "reference", "initials", "jobTitle"],
-    defaultSort: "lastName",
-  }),
-  imported({ path: "/technician-shifts", entity: TechnicianShift, defaultSort: "-date" }),
-  imported({
-    path: "/parts",
-    entity: Part,
-    search: ["reference", "label", "brand"],
-    defaultSort: "reference",
-  }),
-  imported({ path: "/van-stock-items", entity: VanStockItem }),
-  imported({
-    path: "/warranty-claims",
-    entity: WarrantyClaim,
-    search: ["reference"],
-    defaultSort: "-claimedOn",
-  }),
-  imported({
-    path: "/emails",
-    entity: Email,
-    search: ["subject", "body", "fromAddress", "toAddress"],
-    defaultSort: "-sentAt",
-  }),
-  imported({
-    path: "/teams-messages",
-    entity: TeamsMessage,
-    search: ["text"],
-    defaultSort: "-sentAt",
-  }),
-  imported({
-    path: "/calls",
-    entity: Call,
-    search: ["callerPhone", "note"],
-    defaultSort: "-calledAt",
-  }),
-  imported({
-    path: "/documents",
-    entity: Document,
-    search: ["title", "content"],
-    defaultSort: "slug",
-  }),
+  proposalsController,
+  activitiesController,
+  clientsController,
+  contractsController,
+  equipmentController,
+  interventionsController,
+  interventionPartsController,
+  quotesController,
+  invoicesController,
+  employeesController,
+  technicianShiftsController,
+  partsController,
+  vanStockItemsController,
+  warrantyClaimsController,
+  emailsController,
+  teamsMessagesController,
+  callsController,
+  documentsController,
 ];

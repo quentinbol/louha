@@ -1,7 +1,9 @@
 import { PageContainer } from "@/components/layout/page-container";
 import { PageHeader } from "@/components/layout/page-header";
 import { TechnicianDayView } from "@/components/technician/technician-day-view";
-import { DEMO_TECHNICIAN_REF } from "@/lib/session/roles";
+
+/** The app has no accounts: this screen shows this technician's round. */
+const DEMO_TECHNICIAN_REF = "E094";
 
 export default function TechnicianPage() {
   return (

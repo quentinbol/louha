@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import {
   Sidebar,
   SidebarContent,
-  SidebarFooter,
   SidebarGroup,
   SidebarHeader,
   SidebarMenu,
@@ -13,13 +12,10 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { ROLES, type Role } from "@/lib/session/roles";
-import type { SessionUser } from "@/lib/session/session";
 import { Brand } from "./brand";
 import { NAV } from "./nav";
-import { SidebarUser } from "./sidebar-user";
 
-export function AppSidebar({ role, user }: { role: Role; user: SessionUser }) {
+export function AppSidebar() {
   const pathname = usePathname();
   const { setOpenMobile } = useSidebar();
 
@@ -27,7 +23,7 @@ export function AppSidebar({ role, user }: { role: Role; user: SessionUser }) {
     <Sidebar>
       <SidebarHeader className="px-3 pt-4 pb-3">
         <Link
-          href={ROLES[role].home}
+          href="/tableau-de-bord"
           onClick={() => setOpenMobile(false)}
           className="rounded-md px-2.5 py-1"
         >
@@ -39,7 +35,7 @@ export function AppSidebar({ role, user }: { role: Role; user: SessionUser }) {
         <SidebarGroup className="px-3 py-1">
           <nav aria-label="Navigation principale">
             <SidebarMenu className="gap-0.5">
-              {NAV[role].map((item) => {
+              {NAV.map((item) => {
                 const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
                 return (
                   <SidebarMenuItem key={item.href}>
@@ -64,10 +60,6 @@ export function AppSidebar({ role, user }: { role: Role; user: SessionUser }) {
           </nav>
         </SidebarGroup>
       </SidebarContent>
-
-      <SidebarFooter className="border-t border-sidebar-border p-3">
-        <SidebarUser user={user} roleLabel={ROLES[role].label} />
-      </SidebarFooter>
     </Sidebar>
   );
 }

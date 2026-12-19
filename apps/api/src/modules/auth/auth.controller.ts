@@ -1,22 +1,42 @@
 import { Elysia, t } from "elysia";
-import { getCurrentUser, login, signup } from "./auth.service";
+import { toPublicUser, userEmail } from "../users/users.service";
+import { changePassword, currentUser, login } from "./auth.service";
+import {
+  CODE_LENGTH,
+  requestPasswordReset,
+  resetPassword,
+  verifyResetCode,
+} from "./password-reset.service";
+import { newPassword } from "./passwords";
 
-const email = t.String({ format: "email", maxLength: 254 });
+const code = t.String({ pattern: `^[0-9]{${CODE_LENGTH}}$`, description: "Code sent by email" });
+const password = t.String({ maxLength: 128 });
 
 export const authController = new Elysia({ prefix: "/auth", tags: ["auth"] })
-  .post("/signup", async ({ body, status }) => status(201, await signup(body)), {
-    body: t.Object({
-      email,
-      password: t.String({ minLength: 8, maxLength: 128 }),
-      name: t.String({ minLength: 1, maxLength: 100 }),
-      code: t.Optional(t.String({ description: "Invite code (SIGNUP_CODE), if required" })),
-    }),
-    detail: { summary: "Create an account and return a JWT", security: [] },
-  })
   .post("/login", ({ body }) => login(body), {
-    body: t.Object({ email, password: t.String({ maxLength: 128 }) }),
-    detail: { summary: "Exchange an email and password for a JWT", security: [] },
+    body: t.Object({ email: userEmail, password }),
+    detail: {
+      summary: "Exchange an email and password for a JWT",
+      description: "When user.mustChangePassword is true, call /auth/change-password first.",
+      security: [],
+    },
   })
-  .get("/me", ({ request }) => getCurrentUser(request), {
+  .get("/me", ({ request }) => toPublicUser(currentUser(request)), {
     detail: { summary: "Account of the current token" },
+  })
+  .post("/change-password", ({ body, request }) => changePassword(currentUser(request).id, body), {
+    body: t.Object({ currentPassword: password, newPassword }),
+    detail: { summary: "Change my password: logs out other sessions, returns a new JWT" },
+  })
+  .post("/forgot-password", ({ body, status }) => status(202, requestPasswordReset(body.email)), {
+    body: t.Object({ email: userEmail }),
+    detail: { summary: "1. Send a reset code by email (at most one per minute)", security: [] },
+  })
+  .post("/forgot-password/verify", ({ body }) => verifyResetCode(body), {
+    body: t.Object({ email: userEmail, code }),
+    detail: { summary: "2. Check the code (5 tries, valid 15 minutes)", security: [] },
+  })
+  .post("/reset-password", ({ body }) => resetPassword(body), {
+    body: t.Object({ email: userEmail, code, newPassword }),
+    detail: { summary: "3. Set a new password with the code", security: [] },
   });

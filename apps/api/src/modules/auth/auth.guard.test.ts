@@ -10,7 +10,6 @@ const { app } = await import("../../app");
 
 const PUBLIC = [
   "GET /health",
-  "POST /auth/signup",
   "POST /auth/login",
   "POST /webhooks/resend",
   // MCP sign-in (OAuth): /mcp itself stays protected, by its own tokens.
@@ -22,12 +21,15 @@ const PUBLIC = [
   "GET /oauth/authorize",
   "POST /oauth/authorize",
   "POST /oauth/token",
+  "POST /auth/forgot-password",
+  "POST /auth/forgot-password/verify",
+  "POST /auth/reset-password",
   "GET /docs",
   "GET /docs/json",
 ];
 
 const sign = (secret: string, expiresAt: number) =>
-  new SignJWT()
+  new SignJWT({ version: 0 })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuer("louha-api")
     .setSubject(crypto.randomUUID())

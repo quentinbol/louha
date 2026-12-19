@@ -12,7 +12,8 @@
     "migration:generate": "bun node_modules/typeorm/cli.js migration:generate -d src/database/data-source.ts",
     "migration:run": "bun node_modules/typeorm/cli.js migration:run -d src/database/data-source.ts",
     "migration:revert": "bun node_modules/typeorm/cli.js migration:revert -d src/database/data-source.ts",
-    "db:import": "bun scripts/import-legacy.ts"
+    "db:import": "bun scripts/import-legacy.ts",
+    "user:create-admin": "bun scripts/create-admin.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",

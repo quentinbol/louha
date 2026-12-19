@@ -13,6 +13,7 @@
     "dev:down": "docker compose down",
     "db:up": "docker compose up -d db",
     "db:down": "docker compose stop db",
+    "db:import": "bun --filter @louha/api db:import",
     "dev:app": "bun --filter @louha/app dev",
     "dev:api": "bun --filter @louha/api dev",
     "build": "bun --filter '*' build",

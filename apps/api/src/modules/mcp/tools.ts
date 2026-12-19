@@ -12,6 +12,7 @@ import {
   getStats,
   getUpcomingRenewals,
 } from "../brain/brain.service";
+import { listTasks } from "../tasks/tasks.service";
 import {
   getClientOverview,
   getDocument,
@@ -226,6 +227,30 @@ export const louhaTools: LouhaTool[] = [
       technician: z.string().optional().describe("Technician name or employee id (E094)"),
     },
     run: ({ date, branch, technician }) => getSchedule(date, branch, technician),
+  }),
+  defineTool({
+    name: "list_tasks",
+    title: "Tasks and calendar",
+    description:
+      "The team's to-do calendar: tasks with a due date (renewal proposals to validate, deadlines found in customer emails and Teams messages, manual tasks), linked to the client and contract. Overdue open tasks are included when `from` is given.",
+    input: {
+      from: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .optional()
+        .describe("First day, e.g. 2026-12-19"),
+      to: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .optional()
+        .describe("Last day"),
+      status: z
+        .enum(["a_faire", "fait", "annule"])
+        .default("a_faire")
+        .describe("Default: open tasks"),
+      limit: limit(50, 200),
+    },
+    run: ({ from, to, status, limit }) => listTasks({ from, to, status, limit, withOverdue: true }),
   }),
   defineTool({
     name: "list_documents",

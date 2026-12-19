@@ -12,6 +12,7 @@ import { invoicesController } from "./invoices/invoices.controller";
 import { partsController } from "./parts/parts.controller";
 import { proposalsController } from "./proposals/proposals.controller";
 import { quotesController } from "./quotes/quotes.controller";
+import { tasksCalendarController, tasksController } from "./tasks/tasks.controller";
 import { teamsMessagesController } from "./teams-messages/teams-messages.controller";
 import { technicianShiftsController } from "./technician-shifts/technician-shifts.controller";
 import { vanStockItemsController } from "./van-stock-items/van-stock-items.controller";
@@ -20,6 +21,8 @@ import { warrantyClaimsController } from "./warranty-claims/warranty-claims.cont
 /** REST resources, one module per table. */
 export const resources = [
   proposalsController,
+  tasksCalendarController,
+  tasksController,
   activitiesController,
   clientsController,
   contractsController,

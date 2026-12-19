@@ -10,6 +10,7 @@ import { brainController } from "./modules/brain/brain.controller";
 import { emailTemplatesController } from "./modules/email-templates/email-templates.controller";
 import { healthController } from "./modules/health/health.controller";
 import { inboundController } from "./modules/inbound/inbound.controller";
+import { jobsController } from "./modules/jobs";
 import { mcpController } from "./modules/mcp/mcp.controller";
 import { oauthController } from "./modules/mcp-auth/oauth.controller";
 import { outboundController } from "./modules/outbound/outbound.controller";
@@ -41,6 +42,7 @@ const app = new Elysia()
   .use(oauthController)
   .use(mcpController)
   .use(inboundController)
+  .use(jobsController)
   .use(outboundController)
   .use(emailTemplatesController);
 

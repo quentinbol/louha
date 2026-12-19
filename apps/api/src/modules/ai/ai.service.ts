@@ -82,24 +82,26 @@ export const generateText = async ({ system, messages, effort = "low" }: Generat
   };
 };
 
-export const chat = async (messages: ChatMessage[]) => {
-  if (messages[0]?.role !== "user" || messages.at(-1)?.role !== "user") {
-    throw badRequest("The first and last messages must come from the user");
-  }
-
+/** Claude with the Louha data tools: it calls them as needed, then answers. Used by the chat and the jobs. */
+export const runWithTools = async ({
+  system,
+  messages,
+  effort = "medium",
+  maxRounds = MAX_TOOL_ROUNDS,
+}: GenerateOptions & { maxRounds?: number }) => {
   let response: Anthropic.Beta.BetaMessage;
   const toolCalls: { name: string; input: unknown }[] = [];
   try {
     const runner = getAiClient().beta.messages.toolRunner({
       model: AI_MODEL,
       max_tokens: MAX_TOKENS,
-      output_config: { effort: "medium" },
+      output_config: { effort },
       // If a safety classifier declines by mistake, the API retries on another model.
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       thread: false,
-      max_iterations: MAX_TOOL_ROUNDS,
-      system: CHAT_SYSTEM,
+      max_iterations: maxRounds,
+      system,
       tools: chatTools,
       messages,
     });
@@ -127,4 +129,43 @@ export const chat = async (messages: ChatMessage[]) => {
       outputTokens: response.usage.output_tokens,
     },
   };
+};
+
+/** One Claude call whose answer must match a JSON schema (structured outputs). */
+export const generateJson = async <T>({
+  system,
+  prompt,
+  schema,
+  effort = "low",
+}: {
+  system: string;
+  prompt: string;
+  schema: Record<string, unknown>;
+  effort?: GenerateOptions["effort"];
+}): Promise<T> => {
+  let response: Anthropic.Beta.BetaMessage;
+  try {
+    response = await getAiClient().beta.messages.create({
+      model: AI_MODEL,
+      max_tokens: MAX_TOKENS,
+      output_config: { effort, format: { type: "json_schema", schema } },
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      system,
+      messages: [{ role: "user", content: prompt }],
+    });
+  } catch (error) {
+    throw toHttpError(error);
+  }
+  if (response.stop_reason === "refusal") throw new HttpError(422, "AI declined this request");
+  if (response.stop_reason === "max_tokens") throw new HttpError(502, "AI answer was cut off");
+  const text = response.content.map((block) => (block.type === "text" ? block.text : "")).join("");
+  return JSON.parse(text) as T;
+};
+
+export const chat = (messages: ChatMessage[]) => {
+  if (messages[0]?.role !== "user" || messages.at(-1)?.role !== "user") {
+    throw badRequest("The first and last messages must come from the user");
+  }
+  return runWithTools({ system: CHAT_SYSTEM, messages });
 };

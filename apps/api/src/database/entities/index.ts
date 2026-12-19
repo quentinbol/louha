@@ -10,10 +10,12 @@ import { Equipment } from "./equipment.entity";
 import { Intervention } from "./intervention.entity";
 import { InterventionPart } from "./intervention-part.entity";
 import { Invoice } from "./invoice.entity";
+import { JobState } from "./job-state.entity";
 import { Part } from "./part.entity";
 import { PasswordReset } from "./password-reset.entity";
 import { Proposal } from "./proposal.entity";
 import { Quote } from "./quote.entity";
+import { Task } from "./task.entity";
 import { TeamsMessage } from "./teams-message.entity";
 import { TechnicianShift } from "./technician-shift.entity";
 import { User } from "./user.entity";
@@ -33,10 +35,12 @@ export {
   Intervention,
   InterventionPart,
   Invoice,
+  JobState,
   Part,
   PasswordReset,
   Proposal,
   Quote,
+  Task,
   TeamsMessage,
   TechnicianShift,
   User,
@@ -56,11 +60,13 @@ export const entities = [
   Equipment,
   Intervention,
   InterventionPart,
+  JobState,
   Invoice,
   Part,
   PasswordReset,
   Proposal,
   Quote,
+  Task,
   TeamsMessage,
   TechnicianShift,
   User,

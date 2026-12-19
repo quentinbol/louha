@@ -31,6 +31,13 @@ export const env = {
   REFERENCE_DATE: Bun.env.REFERENCE_DATE ?? "2026-12-01",
   /** Public URL of this API, used in links returned to AI assistants. */
   PUBLIC_API_URL: (Bun.env.PUBLIC_API_URL ?? "https://api.louha.fr").replace(/\/+$/, ""),
+  /** Scheduled jobs (renewal drafts, deadlines from messages, morning brief). false = off. */
+  JOBS_ENABLED: (Bun.env.JOBS_ENABLED ?? "true") !== "false",
+  /** Who receives the morning brief by email (comma-separated). Empty: the brief is only stored. */
+  BRIEF_RECIPIENTS: (Bun.env.BRIEF_RECIPIENTS ?? "")
+    .split(",")
+    .map((email) => email.trim().toLowerCase())
+    .filter(Boolean),
   /** Emails allowed to sign in to the MCP server (OAuth, one-time code by email). Empty = nobody. */
   MCP_ALLOWED_EMAILS: (Bun.env.MCP_ALLOWED_EMAILS ?? "")
     .split(",")

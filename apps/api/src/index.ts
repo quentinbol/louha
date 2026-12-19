@@ -6,6 +6,7 @@ import { env } from "./config/env";
 import { AppDataSource } from "./database/data-source";
 import { startInboundSync, stopInboundSync } from "./modules/inbound/inbound.service";
 import { startTeamsSync, stopTeamsSync } from "./modules/inbound/teams.service";
+import { startJobs, stopJobs } from "./modules/jobs";
 
 await AppDataSource.initialize();
 
@@ -14,10 +15,12 @@ console.log(`API listening on http://${app.server?.hostname}:${app.server?.port}
 
 startInboundSync();
 startTeamsSync();
+startJobs();
 
 const shutdown = async () => {
   stopInboundSync();
   stopTeamsSync();
+  stopJobs();
   await app.stop();
   await AppDataSource.destroy();
   process.exit(0);

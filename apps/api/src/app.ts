@@ -13,6 +13,7 @@ import { mcpController } from "./modules/mcp/mcp.controller";
 import { oauthController } from "./modules/mcp-auth/oauth.controller";
 import { outboundController } from "./modules/outbound/outbound.controller";
 import { resources } from "./modules/resources";
+import { usersController } from "./modules/users/users.controller";
 
 const app = new Elysia()
   .use(cors({ origin: env.CORS_ORIGIN.split(",") }))
@@ -33,6 +34,7 @@ const app = new Elysia()
   .get("/", () => ({ name: "louha-api", docs: "/docs", mcp: "/mcp" }))
   .use(healthController)
   .use(authController)
+  .use(usersController)
   .use(brainController)
   .use(aiController)
   .use(oauthController)

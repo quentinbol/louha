@@ -10,6 +10,7 @@ import { Intervention } from "./intervention.entity";
 import { InterventionPart } from "./intervention-part.entity";
 import { Invoice } from "./invoice.entity";
 import { Part } from "./part.entity";
+import { PasswordReset } from "./password-reset.entity";
 import { Proposal } from "./proposal.entity";
 import { Quote } from "./quote.entity";
 import { TeamsMessage } from "./teams-message.entity";
@@ -31,6 +32,7 @@ export {
   InterventionPart,
   Invoice,
   Part,
+  PasswordReset,
   Proposal,
   Quote,
   TeamsMessage,
@@ -53,6 +55,7 @@ export const entities = [
   InterventionPart,
   Invoice,
   Part,
+  PasswordReset,
   Proposal,
   Quote,
   TeamsMessage,

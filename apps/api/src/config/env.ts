@@ -24,8 +24,6 @@ export const env = {
   /** Signs the access tokens. Changing it logs everybody out. */
   JWT_SECRET: jwtSecret(),
   JWT_TTL_SECONDS: positiveInteger("JWT_TTL_SECONDS", 12 * 60 * 60),
-  /** Invite code asked at signup. Unset: open signup in development, disabled in production. */
-  SIGNUP_CODE: Bun.env.SIGNUP_CODE || null,
   CORS_ORIGIN: Bun.env.CORS_ORIGIN ?? "http://localhost:3002",
   /** true = tables imported from the legacy exports are GET-only (production). */
   READ_ONLY_IMPORT: Bun.env.READ_ONLY_IMPORT === "true",

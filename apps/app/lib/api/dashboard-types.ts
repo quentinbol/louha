@@ -8,9 +8,15 @@ export interface DashboardStats {
     annualValue: number;
     /** Lost contracts whose client still had a visit after the end date. */
     stillCallingForRepairs: number;
+    /** Lost contracts whose client never received a renewal proposal. */
+    withoutProposal: number;
   };
   renewalRate: { withProposal: RenewalRate; withoutProposal: RenewalRate };
   upcomingRenewals90Days: { count: number; withoutProposal: number; annualValue: number };
+  /** Contracts that ended without renewal, per quarter of their end date ("2025-T3"). */
+  lostByQuarter: { quarter: string; count: number; annualValue: number }[];
+  /** Every unanswered inbound email, per category, most first. */
+  unansweredInbox: { category: string; unanswered: number }[];
   sources: { contracts: string; proposals: string };
 }
 

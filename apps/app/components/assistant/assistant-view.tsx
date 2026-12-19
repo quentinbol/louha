@@ -4,7 +4,6 @@ import type { FetchBaseQueryError } from "@reduxjs/toolkit/query";
 import { SquarePen } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { SidebarTrigger } from "@/components/ui/sidebar";
 import {
   assistantError,
   useGetAssistantStatusQuery,
@@ -91,9 +90,8 @@ export function AssistantView() {
   };
 
   return (
-    <main className="flex h-svh min-h-0 flex-col bg-[radial-gradient(50%_40%_at_50%_-10%,color-mix(in_oklab,var(--primary)_10%,transparent),transparent_70%)]">
+    <main className="flex h-[calc(100svh-3rem)] min-h-0 flex-col md:h-svh bg-[radial-gradient(50%_40%_at_50%_-10%,color-mix(in_oklab,var(--primary)_10%,transparent),transparent_70%)]">
       <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border-subtle px-4 md:px-6">
-        <SidebarTrigger className="-ml-1.5 text-muted-foreground md:hidden" />
         <h1 className="shrink-0 text-sm font-semibold">Assistant</h1>
         {exchanges[0] && (
           <p className="min-w-0 truncate text-[13px] text-muted-foreground">

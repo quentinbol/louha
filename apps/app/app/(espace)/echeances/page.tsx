@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import { PageContainer } from "@/components/layout/page-container";
-import { PageHeader } from "@/components/layout/page-header";
 import { RenewalsView } from "@/components/proposals/renewals-view";
 import { Skeleton } from "@/components/ui/skeleton";
 

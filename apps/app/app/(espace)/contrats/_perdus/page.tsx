@@ -6,16 +6,10 @@
  */
 import { LostContractsView } from "@/components/contracts/lost/lost-contracts-view";
 import { PageContainer } from "@/components/layout/page-container";
-import { PageHeader } from "@/components/layout/page-header";
 
 export default function LostContractsPage() {
   return (
     <PageContainer>
-      <PageHeader
-        crumbs={[{ label: "Contrats" }, { label: "Contrats perdus" }]}
-        title="Contrats perdus"
-        description="Contrats arrivés à échéance sans être renouvelés. Le client n'est plus couvert."
-      />
       <LostContractsView />
     </PageContainer>
   );

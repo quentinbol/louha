@@ -1,0 +1,29 @@
+{
+  "name": "louha",
+  "private": true,
+  "packageManager": "bun@1.5.0",
+  "engines": {
+    "bun": ">=1.5.0"
+  },
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "docker compose up --build --watch",
+    "dev:down": "docker compose down",
+    "db:up": "docker compose up -d db",
+    "db:down": "docker compose stop db",
+    "dev:app": "bun --filter @louha/app dev",
+    "dev:api": "bun --filter @louha/api dev",
+    "build": "bun --filter '*' build",
+    "typecheck": "bun --filter '*' typecheck",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "prod:up": "docker compose -f docker-compose.prod.yml up -d --build",
+    "prod:down": "docker compose -f docker-compose.prod.yml down",
+    "prod:logs": "docker compose -f docker-compose.prod.yml logs -f"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11"
+  }
+}

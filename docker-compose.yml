@@ -1,0 +1,69 @@
+# Local development: `bun run dev` (or `docker compose up --build --watch`)
+name: louha-dev
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-louha}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-louha}
+      POSTGRES_DB: ${POSTGRES_DB:-louha}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: dev
+    environment:
+      NODE_ENV: development
+      PORT: 8082
+      DATABASE_URL: postgres://${POSTGRES_USER:-louha}:${POSTGRES_PASSWORD:-louha}@db:5432/${POSTGRES_DB:-louha}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3002}
+    ports:
+      - "8082:8082"
+    depends_on:
+      db:
+        condition: service_healthy
+    develop:
+      watch:
+        - action: sync
+          path: ./apps/api/src
+          target: /app/apps/api/src
+        - action: rebuild
+          path: ./apps/api/package.json
+        - action: rebuild
+          path: ./bun.lock
+
+  app:
+    build:
+      context: .
+      dockerfile: apps/app/Dockerfile
+      target: dev
+    ports:
+      - "3002:3002"
+    depends_on:
+      - api
+    develop:
+      watch:
+        - action: sync
+          path: ./apps/app
+          target: /app/apps/app
+          ignore:
+            - node_modules/
+            - .next/
+        - action: rebuild
+          path: ./apps/app/package.json
+        - action: rebuild
+          path: ./bun.lock
+
+volumes:
+  postgres_data:

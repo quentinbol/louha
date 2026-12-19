@@ -1,0 +1,54 @@
+# Production: `docker compose -f docker-compose.prod.yml up -d --build`
+# Ports are bound to localhost only; the host nginx proxies
+#   louha.fr     -> 127.0.0.1:3002
+#   api.louha.fr -> 127.0.0.1:8082
+name: louha
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: runner
+    image: louha-api:latest
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 8082
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      CORS_ORIGIN: ${CORS_ORIGIN:-https://louha.fr}
+    ports:
+      - "127.0.0.1:8082:8082"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    build:
+      context: .
+      dockerfile: apps/app/Dockerfile
+      target: runner
+    image: louha-app:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3002:3002"
+    depends_on:
+      - api
+
+volumes:
+  postgres_data:

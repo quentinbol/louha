@@ -1,0 +1,17 @@
+import { app } from "./app";
+import { env } from "./config/env";
+import { AppDataSource } from "./database/data-source";
+
+await AppDataSource.initialize();
+
+app.listen({ hostname: "0.0.0.0", port: env.PORT });
+console.log(`API listening on http://${app.server?.hostname}:${app.server?.port}`);
+
+const shutdown = async () => {
+  await app.stop();
+  await AppDataSource.destroy();
+  process.exit(0);
+};
+
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);

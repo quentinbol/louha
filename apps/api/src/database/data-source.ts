@@ -1,0 +1,13 @@
+import "reflect-metadata";
+import { DataSource } from "typeorm";
+import { env, isProduction } from "../config/env";
+
+export const AppDataSource = new DataSource({
+  type: "postgres",
+  url: env.DATABASE_URL,
+  entities: [`${import.meta.dir}/entities/*.{ts,js}`],
+  migrations: [`${import.meta.dir}/migrations/*.{ts,js}`],
+  migrationsRun: true,
+  synchronize: false,
+  logging: isProduction ? ["error"] : ["error", "warn", "migration"],
+});

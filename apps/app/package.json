@@ -1,0 +1,22 @@
+{
+  "name": "@louha/app",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "bun --bun next dev --port 3002",
+    "build": "bun --bun next build",
+    "start": "bun --bun next start --port 3002",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19",
+    "typescript": "^6.0.3"
+  }
+}

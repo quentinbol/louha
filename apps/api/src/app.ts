@@ -3,6 +3,7 @@ import { openapi } from "@elysiajs/openapi";
 import { Elysia } from "elysia";
 import { errorHandler } from "./common/errors";
 import { env } from "./config/env";
+import { brainController } from "./modules/brain/brain.controller";
 import { healthController } from "./modules/health/health.controller";
 import { resources } from "./modules/resources";
 
@@ -16,7 +17,8 @@ const app = new Elysia()
   )
   .use(errorHandler)
   .get("/", () => ({ name: "louha-api", docs: "/docs" }))
-  .use(healthController);
+  .use(healthController)
+  .use(brainController);
 
 for (const resource of resources) app.use(resource);
 

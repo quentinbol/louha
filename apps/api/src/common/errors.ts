@@ -1,5 +1,6 @@
 import { Elysia } from "elysia";
 import { EntityNotFoundError, QueryFailedError } from "typeorm";
+import { HttpError } from "./http-error";
 
 const POSTGRES_ERRORS: Record<string, { status: number; message: string }> = {
   "22P02": { status: 400, message: "Invalid value" },
@@ -13,6 +14,12 @@ const POSTGRES_ERRORS: Record<string, { status: number; message: string }> = {
 export const errorHandler = new Elysia({ name: "error-handler" }).onError(
   { as: "global" },
   ({ error, code, status }) => {
+    if (error instanceof HttpError) {
+      return status(error.status, {
+        error: error.message,
+        ...(error.detail ? { detail: error.detail } : {}),
+      });
+    }
     if (error instanceof EntityNotFoundError) return status(404, { error: "Not found" });
 
     if (error instanceof QueryFailedError) {

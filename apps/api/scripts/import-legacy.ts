@@ -2,17 +2,18 @@
  * One-time import of the legacy Brévane exports (CSV / JSONL / Markdown) into PostgreSQL.
  *
  * Usage: bun run db:import [path/to/data] [--reset]
- *   path   folder containing SCHEMA.json (default: <repo>/data/data)
+ *   path   folder containing SCHEMA.json (or DATA_DIR env, default: <repo>/data/data)
  *   --reset  wipe every table first (refused otherwise if the database already has data)
  *
  * Paris (Sellsy/Sage) and Lyon (EBP/paper) exports are normalized into the same tables.
  * Legacy IDs are kept in each table's `reference` column.
  */
-import { randomUUID } from "node:crypto";
+import { randomUUID as uuid } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { parse } from "csv-parse/sync";
 import type { EntityTarget, ObjectLiteral, QueryRunner } from "typeorm";
+import { endOfTerm } from "../src/common/dates";
 import { AppDataSource } from "../src/database/data-source";
 import {
   Call,
@@ -35,12 +36,16 @@ import {
 import type { Branch } from "../src/database/enums";
 
 type Row = Record<string, string>;
+
+const newId = (): string => uuid();
 type RefMap = Map<string, string>;
 
 const args = process.argv.slice(2);
 const reset = args.includes("--reset");
 const dataDir = resolve(
-  args.find((arg) => !arg.startsWith("--")) ?? join(import.meta.dir, "../../../data/data"),
+  args.find((arg) => !arg.startsWith("--")) ??
+    Bun.env.DATA_DIR ??
+    join(import.meta.dir, "../../../data/data"),
 );
 
 // ---------------------------------------------------------------------------
@@ -86,7 +91,7 @@ const date = (value?: string | null): string | null => {
   const raw = str(value);
   if (!raw) return null;
   if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10);
-  const match = raw.match(/^(\d{2})\/(\d{2})\/(\d{2}|\d{4})/);
+  const match = raw.match(/^(\d{2})\/(\d{2})\/(\d{4}|\d{2})\b/);
   if (!match) return null;
   const [, day, month, year] = match;
   const fullYear = year.length === 2 ? `${Number(year) > 50 ? "19" : "20"}${year}` : year;
@@ -129,6 +134,67 @@ const code = (value?: string | null): string | null => {
     .replace(/[()]/g, "")
     .trim()
     .replace(/[\s-]+/g, "_");
+};
+
+/** Lowercase, no accents, single spaces. */
+const normalize = (value: string): string =>
+  value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** Words used on Lyon paper slips -> equipment type in the installed base. */
+const MACHINE_WORDS: Record<string, string> = {
+  "l'armoire froide": "Armoire réfrigérée",
+  "l'armoire positive": "Armoire réfrigérée",
+  "le frigo": "Armoire réfrigérée",
+  "la vitrine": "Vitrine réfrigérée",
+  "la vitrine patisserie": "Vitrine réfrigérée",
+  "la vitrine refrigeree": "Vitrine réfrigérée",
+  "la chambre froide": "Chambre froide positive",
+  "la chambre froide +": "Chambre froide positive",
+  "la cf positive": "Chambre froide positive",
+  "la chambre froide negative": "Chambre froide négative",
+  "la cf neg": "Chambre froide négative",
+  "le congelateur (chambre)": "Chambre froide négative",
+  "la saladette": "Saladette / table réfrigérée",
+  "la table froide": "Saladette / table réfrigérée",
+  "le tour refrigere": "Saladette / table réfrigérée",
+  "la plonge": "Lave-vaisselle à capot",
+  "le lave-vaisselle": "Lave-vaisselle à capot",
+  "le lave vaisselle a capot": "Lave-vaisselle à capot",
+  "la machine a glace": "Machine à glaçons",
+  "la machine a glacons": "Machine à glaçons",
+  "le four": "Four mixte",
+  "le four mixte": "Four mixte",
+  "le groupe froid": "Groupe de condensation",
+  "le groupe sur le toit": "Groupe de condensation",
+  "la hotte": "Hotte d'extraction",
+  "l'extraction": "Hotte d'extraction",
+  "le piano": "Fourneau / plaque",
+  "la cellule": "Cellule de refroidissement",
+  "la cellule de refroidissement": "Cellule de refroidissement",
+};
+
+/** Rule-based triage of an email (subject + body). */
+const categorize = (direction: string, mailbox: string, text: string): string | null => {
+  const t = normalize(text);
+  if (direction === "outbound") {
+    return mailbox.startsWith("contrats@") && t.includes("renouvellement")
+      ? "proposition_renouvellement"
+      : null;
+  }
+  if (t.includes("plus sous contrat") || /^contrat \?/.test(t)) return "plus_sous_contrat";
+  if (mailbox.startsWith("compta@") || /facture .*erreur|avoir/.test(t))
+    return "contestation_facture";
+  if (t.includes("contrat de maintenance")) return "demande_contrat";
+  if (/relance|toujours personne|\?\? technicien/.test(t)) return "relance";
+  if (t.includes("devis")) return "devis";
+  if (/panne|depannage|intervention|urgent|ne (refroidit|marche|fonctionne)/.test(t))
+    return "panne";
+  return "autre";
 };
 
 const LYON_INTERVENTION_TYPES: Record<string, string> = {
@@ -233,7 +299,7 @@ const run = async () => {
 
     // Employees ---------------------------------------------------------------
     const employees = readCsv("rh/salaries.csv").map((r) => ({
-      id: randomUUID(),
+      id: newId(),
       reference: r.matricule,
       firstName: r.prenom,
       lastName: r.nom,
@@ -253,29 +319,27 @@ const run = async () => {
     const employeeIds = refMap(employees);
 
     /**
-     * Lyon paper slips only carry initials, and some are shared by two people.
-     * Resolve among Lyon staff employed on that date, then among those on shift that day.
+     * Lyon exports only carry 3-letter initials, and some are shared by several people.
+     * Narrow down by department, then by employment dates, then by who was on shift that day.
      */
     const workingOn = new Set(
       readCsv("rh/planning_techniciens.csv")
         .filter((r) => r.statut === "travail")
         .map((r) => `${r.matricule}|${date(r.date)}`),
     );
-    const lyonByInitials = new Map<string, typeof employees>();
-    for (const e of employees.filter((e) => e.branch === "lyon" && e.initials)) {
-      lyonByInitials.set(e.initials as string, [
-        ...(lyonByInitials.get(e.initials as string) ?? []),
-        e,
-      ]);
-    }
-    const lyonEmployee = (
-      initials?: string | null,
-      on?: string | null,
-      kind = "lyon_initials_unresolved",
-    ) => {
+    const resolveInitials = (
+      initials: string | null | undefined,
+      { departments, branch, on }: { departments: string[]; branch?: Branch; on?: string | null },
+      warning: string,
+    ): string | null => {
       const key = str(initials);
       if (!key) return null;
-      let candidates = lyonByInitials.get(key) ?? [];
+      let candidates = employees.filter(
+        (e) =>
+          e.initials === key &&
+          departments.includes(e.department ?? "") &&
+          (!branch || e.branch === branch),
+      );
       if (candidates.length > 1 && on) {
         candidates = candidates.filter(
           (e) => (!e.hiredOn || e.hiredOn <= on) && (!e.leftOn || e.leftOn >= on),
@@ -286,7 +350,7 @@ const run = async () => {
         if (onShift.length > 0) candidates = onShift;
       }
       if (candidates.length !== 1) {
-        warn(kind);
+        warn(warning);
         return null;
       }
       return candidates[0].id;
@@ -314,7 +378,7 @@ const run = async () => {
     const segments = new Map(parisClients.map((r) => [r.segment.toUpperCase(), r.segment]));
     const clients = [
       ...parisClients.map((r) => ({
-        id: randomUUID(),
+        id: newId(),
         reference: r.id_client,
         branch: "paris" as Branch,
         name: r.raison_sociale,
@@ -333,7 +397,7 @@ const run = async () => {
         customerSince: date(r.date_creation),
       })),
       ...readCsv("crm/clients_lyon_ebp.csv").map((r) => ({
-        id: randomUUID(),
+        id: newId(),
         reference: r.Code,
         branch: "lyon" as Branch,
         name: r.Nom,
@@ -346,32 +410,51 @@ const run = async () => {
         contactName: null,
         phone: str(r["Tél"]),
         email: null,
-        salesRepId: lyonEmployee(r["Représentant"], null, "lyon_sales_rep_unresolved"),
+        salesRepId: resolveInitials(
+          r["Représentant"],
+          { departments: ["Commerce"] },
+          "lyon_sales_rep_unresolved",
+        ),
         creditLimit: num(r["Encours autorisé"]),
         isActive: yes(r.Actif),
         customerSince: date(r["Date création"]),
       })),
     ];
     const clientIds = refMap(clients);
+    const clientBranches = new Map(clients.map((c) => [c.id, c.branch]));
     await step("clients", async () => {
       await insert(runner, Client, clients);
       return clients.length;
     });
 
     // Contracts ---------------------------------------------------------------
-    const contracts = readCsv("contrats/contrats_maintenance.csv").map((r) => ({
-      id: randomUUID(),
-      reference: r.contrat_id,
-      clientId: clientIds.get(r.client_ref) as string,
-      tier: code(r.formule),
-      startDate: date(r.date_debut),
-      renewal: code(r.reconduction),
-      annualPrice: num(r.prix_annuel_ht),
-      equipmentCount: int(r.nb_equipements) ?? 0,
-      endDate: date(r.date_fin),
-      status: code(r.statut),
-      lastRenewalDate: date(r.dernier_renouvellement),
-    }));
+    const contracts = readCsv("contrats/contrats_maintenance.csv").map((r) => {
+      const startDate = date(r.date_debut) as string;
+      const lastRenewalDate = date(r.dernier_renouvellement);
+      // Active contracts have no end date in the export: it is the end of the current yearly term.
+      const endDate = date(r.date_fin) ?? endOfTerm(lastRenewalDate ?? startDate);
+      return {
+        id: newId(),
+        reference: r.contrat_id,
+        branch: clientBranches.get(clientIds.get(r.client_ref) as string) as Branch,
+        clientId: clientIds.get(r.client_ref) as string,
+        tier: code(r.formule),
+        startDate,
+        renewal: code(r.reconduction),
+        annualPrice: num(r.prix_annuel_ht) as number,
+        equipmentCount: int(r.nb_equipements) ?? 0,
+        endDate,
+        status: code(r.statut),
+        lastRenewalDate,
+      };
+    });
+    const contractsById = new Map(contracts.map((c) => [c.id, c]));
+    /** Contract covering a date, if any. */
+    const contractOn = (contractId: string | null, on: string | null): string | null => {
+      const contract = contractId ? contractsById.get(contractId) : undefined;
+      if (!contract || !on) return null;
+      return contract.startDate <= on && contract.endDate >= on ? contract.id : null;
+    };
     const contractIds = refMap(contracts);
     await step("contracts", async () => {
       await insert(runner, Contract, contracts);
@@ -383,7 +466,7 @@ const run = async () => {
     const parts = readCsv("stock/catalogue_pieces.csv").map((r) => {
       const stock = warehouse.get(r.ref);
       return {
-        id: randomUUID(),
+        id: newId(),
         reference: r.ref,
         label: r.libelle,
         family: str(r.famille),
@@ -403,7 +486,7 @@ const run = async () => {
 
     // Equipment ---------------------------------------------------------------
     const equipment = readCsv("parc/parc_equipements.csv").map((r) => ({
-      id: randomUUID(),
+      id: newId(),
       reference: r.equipement_id,
       clientId: clientIds.get(r.client_ref) as string,
       type: r.type,
@@ -419,6 +502,28 @@ const run = async () => {
       location: str(r.localisation),
     }));
     const equipmentIds = refMap(equipment);
+    const equipmentById = new Map(equipment.map((e) => [e.id, e]));
+    const equipmentByClient = new Map<string, typeof equipment>();
+    for (const e of equipment) {
+      equipmentByClient.set(e.clientId, [...(equipmentByClient.get(e.clientId) ?? []), e]);
+    }
+    const locations = [...new Set(equipment.map((e) => e.location).filter((l) => l !== null))]
+      .map((location) => ({ location, key: normalize(location) }))
+      .sort((a, b) => b.key.length - a.key.length);
+
+    /** Lyon slips describe machines in words ("la machine à glaçons cave"): find the client's matching machine. */
+    const matchMachine = (clientId: string, label: string): string | null => {
+      const text = normalize(label);
+      const place = locations.find(({ key }) => text.endsWith(` ${key}`));
+      const words = place ? text.slice(0, -place.key.length - 1).trim() : text;
+      const type = MACHINE_WORDS[words];
+      if (!type) return null;
+      const candidates = (equipmentByClient.get(clientId) ?? []).filter(
+        (e) => e.type === type && (!place || e.location === place.location),
+      );
+      return candidates.length === 1 ? candidates[0].id : null;
+    };
+
     await step("equipment", async () => {
       await insert(runner, Equipment, equipment);
       return equipment.length;
@@ -427,7 +532,7 @@ const run = async () => {
     // Quotes (linked to interventions afterwards) ------------------------------
     const quoteRows = readCsv("commerce/devis.csv");
     const quotes = quoteRows.map((r) => ({
-      id: randomUUID(),
+      id: newId(),
       reference: r.devis_id,
       branch: siteToBranch(r.agence),
       clientId: clientIds.get(r.client_ref) as string,
@@ -455,7 +560,7 @@ const run = async () => {
         return [];
       }
       seen.add(r.intervention_id);
-      const id = randomUUID();
+      const id = newId();
       const origin = str(r.intervention_origine);
       const quoteId = origin ? (quoteIds.get(origin) ?? null) : null;
       parents.push({ id, parentRef: quoteId ? null : origin });
@@ -492,26 +597,40 @@ const run = async () => {
     });
 
     const lyonInterventions = readCsv("interventions/interventions_lyon.csv").map((r) => {
+      const clientId = clientIds.get(r["Code client"]) as string;
       const machine = str(r["Matériel"]);
-      const equipmentId = machine ? (equipmentIds.get(machine) ?? null) : null;
-      const id = randomUUID();
+      let equipmentId = machine ? (equipmentIds.get(machine) ?? null) : null;
+      if (machine && !equipmentId) {
+        equipmentId = matchMachine(clientId, machine);
+        warn(equipmentId ? "lyon_machine_text_matched" : "lyon_machine_text_unmatched");
+      }
+      const scheduledDate = date(r["Date interv"]);
+      // Lyon slips have no contract field: use the machine's contract if it covered the visit date.
+      const contractId = equipmentId
+        ? contractOn(equipmentById.get(equipmentId)?.contractId ?? null, scheduledDate)
+        : null;
+      const id = newId();
       parents.push({ id, parentRef: null });
       return {
         id,
         reference: r["N° bon"],
         branch: "lyon" as Branch,
-        clientId: clientIds.get(r["Code client"]) as string,
+        clientId,
         equipmentId,
-        equipmentLabel: equipmentId ? null : machine,
-        contractId: null,
-        technicianId: lyonEmployee(r.Tech, date(r["Date interv"])),
+        equipmentLabel: machine && !equipmentIds.has(machine) ? machine : null,
+        contractId,
+        technicianId: resolveInitials(
+          r.Tech,
+          { departments: ["Technique", "Installation"], branch: "lyon", on: scheduledDate },
+          "lyon_technician_unresolved",
+        ),
         quoteId: null,
         type: LYON_INTERVENTION_TYPES[r.Type] ?? code(r.Type),
         status: code(r.Etat),
         priority: str(r.Prio),
         channel: LYON_CHANNELS[str(r.Canal)?.toUpperCase() ?? ""] ?? null,
         requestedAt: timestamp(r["Date demande"]),
-        scheduledDate: date(r["Date interv"]),
+        scheduledDate,
         timeSlot: null,
         startedAt: null,
         travelMinutes: null,
@@ -527,7 +646,7 @@ const run = async () => {
     });
 
     const scheduled = readCsv("interventions/interventions_planifiees.csv").map((r) => {
-      const id = randomUUID();
+      const id = newId();
       parents.push({ id, parentRef: str(r.intervention_origine) });
       return {
         id,
@@ -536,7 +655,10 @@ const run = async () => {
         clientId: clientIds.get(r.client_ref) as string,
         equipmentId: equipmentIds.get(r.equipement_id) ?? null,
         equipmentLabel: null,
-        contractId: null,
+        contractId: contractOn(
+          equipmentById.get(equipmentIds.get(r.equipement_id) ?? "")?.contractId ?? null,
+          date(r.date_prevue),
+        ),
         technicianId: employeeIds.get(r.technicien) ?? null,
         quoteId: null,
         type: r.type,
@@ -609,6 +731,7 @@ const run = async () => {
     });
 
     // Invoices ----------------------------------------------------------------
+    const invoiceClientIds = new Map<string, string>();
     await step("invoices", async () => {
       const interventionOf = (ref?: string | null) => {
         const key = str(ref);
@@ -617,11 +740,45 @@ const run = async () => {
         if (!id) warn("invoice_intervention_unresolved");
         return id;
       };
+      // Some Paris invoices only carry the customer name.
+      const parisByName = new Map<string, string | null>();
+      for (const c of clients.filter((c) => c.branch === "paris")) {
+        const key = normalize(c.name);
+        parisByName.set(key, parisByName.has(key) ? null : c.id);
+      }
+      const clientByName = (label?: string | null): string | null => {
+        const name = str(label);
+        if (!name) return null;
+        const id = parisByName.get(normalize(name)) ?? null;
+        warn(id ? "paris_invoice_client_matched_by_name" : "paris_invoice_client_unmatched");
+        return id;
+      };
+
+      // Lyon contract invoices have no contract number: match the client's contract by price and period.
+      const contractsByClient = new Map<string, typeof contracts>();
+      for (const c of contracts) {
+        contractsByClient.set(c.clientId, [...(contractsByClient.get(c.clientId) ?? []), c]);
+      }
+      const lyonContractInvoice = (
+        clientId: string | undefined,
+        amount: number,
+        on: string | null,
+      ) => {
+        const candidates = (clientId ? (contractsByClient.get(clientId) ?? []) : []).filter(
+          (c) => c.annualPrice === amount,
+        );
+        const covering = candidates.filter((c) => on && c.startDate <= on && c.endDate >= on);
+        const match =
+          covering.length === 1 ? covering[0] : candidates.length === 1 ? candidates[0] : null;
+        warn(match ? "lyon_contract_invoice_matched" : "lyon_contract_invoice_unmatched");
+        return match?.id ?? null;
+      };
+
       const rows = [
         ...readCsv("finance/factures_idf_sage.csv").map((r) => ({
           reference: r.numero,
           branch: "paris" as Branch,
-          clientId: clientIds.get(r.client_ref) ?? null,
+          clientId: clientIds.get(r.client_ref) ?? clientByName(r.client_libelle),
           clientLabel: str(r.client_libelle),
           category: code(r.nature),
           interventionId: interventionOf(r.intervention_id),
@@ -644,7 +801,10 @@ const run = async () => {
             clientLabel: null,
             category: code(r.Nature),
             interventionId: interventionOf(r["Réf. bon"]),
-            contractId: null,
+            contractId:
+              code(r.Nature) === "contrat"
+                ? lyonContractInvoice(clientIds.get(r["Code client"]), excl, date(r.Date))
+                : null,
             issuedOn: date(r.Date),
             amountExclVat: excl,
             vatAmount: Math.round((incl - excl) * 100) / 100,
@@ -656,6 +816,9 @@ const run = async () => {
         }),
       ];
       await insert(runner, Invoice, rows);
+      for (const row of rows) {
+        if (row.reference && row.clientId) invoiceClientIds.set(row.reference, row.clientId);
+      }
       return rows.length;
     });
 
@@ -748,17 +911,77 @@ const run = async () => {
         corps: string;
         pieces_jointes: string[];
       };
-      const rows = readJsonl<RawEmail>("messagerie/courriels.jsonl").map((m) => ({
-        reference: m.id,
-        threadKey: m.thread || m.id,
-        mailbox: m.boite,
-        sentAt: timestamp(m.date),
-        fromAddress: m.de,
-        toAddress: m.a,
-        subject: str(m.objet),
-        body: str(m.corps),
-        attachments: m.pieces_jointes ?? [],
-      }));
+      const raw = readJsonl<RawEmail>("messagerie/courriels.jsonl");
+
+      // Ways to find the customer of a message, most reliable first.
+      const contractsByRef = new Map(contracts.map((c) => [c.reference, c]));
+      const clientsByEmail = new Map<string, string | null>();
+      const clientsByName = new Map<string, string | null>();
+      for (const c of clients) {
+        if (c.email) {
+          const key = c.email.toLowerCase();
+          clientsByEmail.set(key, clientsByEmail.has(key) ? null : c.id);
+        }
+        const name = normalize(c.name);
+        clientsByName.set(name, clientsByName.has(name) ? null : c.id);
+      }
+
+      const rows = raw.map((m) => {
+        const direction = m.de.endsWith("@brevane-fc.fr") ? "outbound" : "inbound";
+        const text = `${m.objet ?? ""}\n${m.corps ?? ""}`;
+        const contract = contractsByRef.get(text.match(/CT-(?:IDF|LY)-\d+/)?.[0] ?? "");
+        const external = (direction === "inbound" ? m.de : m.a).toLowerCase();
+        const invoiceRef = text.match(/\b(?:FA\d{4}-\d+|LY-F\d{4}-\d+)\b/)?.[0];
+        const nameInSubject = m.objet?.match(/panne (.+)$/i)?.[1];
+        const clientId =
+          contract?.clientId ??
+          clientsByEmail.get(external) ??
+          (invoiceRef ? invoiceClientIds.get(invoiceRef) : undefined) ??
+          (nameInSubject ? clientsByName.get(normalize(nameInSubject)) : undefined) ??
+          null;
+
+        return {
+          reference: m.id,
+          threadKey: m.thread || m.id,
+          mailbox: m.boite,
+          direction,
+          sentAt: timestamp(m.date) as string,
+          fromAddress: m.de,
+          toAddress: m.a,
+          subject: str(m.objet),
+          body: str(m.corps),
+          attachments: m.pieces_jointes ?? [],
+          clientId,
+          contractId: contract?.id ?? null,
+          category: categorize(direction, m.boite, text),
+          answered: null as boolean | null,
+        };
+      });
+
+      // A thread is one conversation with one customer: share the client found on any message.
+      const threadClient = new Map<string, string>();
+      for (const row of rows) if (row.clientId) threadClient.set(row.threadKey, row.clientId);
+      for (const row of rows) {
+        if (!row.clientId && threadClient.has(row.threadKey)) {
+          row.clientId = threadClient.get(row.threadKey) as string;
+          warn("email_client_from_thread");
+        }
+        if (!row.clientId && row.direction === "inbound") warn("email_inbound_client_unknown");
+      }
+
+      // Inbound message answered = Brévane wrote later in the same thread.
+      const lastOutbound = new Map<string, string>();
+      for (const row of rows) {
+        if (row.direction !== "outbound") continue;
+        const last = lastOutbound.get(row.threadKey);
+        if (!last || row.sentAt > last) lastOutbound.set(row.threadKey, row.sentAt);
+      }
+      for (const row of rows) {
+        if (row.direction !== "inbound") continue;
+        const reply = lastOutbound.get(row.threadKey);
+        row.answered = reply !== undefined && reply > row.sentAt;
+      }
+
       await insert(runner, Email, rows);
       return rows.length;
     });
@@ -775,7 +998,7 @@ const run = async () => {
       };
       const raw = readJsonl<RawMessage>("messagerie/teams.jsonl");
       const rows = raw.map((m) => ({
-        id: randomUUID(),
+        id: newId(),
         reference: m.id,
         channel: m.canal,
         sentAt: timestamp(m.date),

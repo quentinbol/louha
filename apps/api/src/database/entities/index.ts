@@ -1,3 +1,4 @@
+import { Activity } from "./activity.entity";
 import { Call } from "./call.entity";
 import { Client } from "./client.entity";
 import { Contract } from "./contract.entity";
@@ -9,6 +10,7 @@ import { Intervention } from "./intervention.entity";
 import { InterventionPart } from "./intervention-part.entity";
 import { Invoice } from "./invoice.entity";
 import { Part } from "./part.entity";
+import { Proposal } from "./proposal.entity";
 import { Quote } from "./quote.entity";
 import { TeamsMessage } from "./teams-message.entity";
 import { TechnicianShift } from "./technician-shift.entity";
@@ -16,6 +18,7 @@ import { VanStockItem } from "./van-stock-item.entity";
 import { WarrantyClaim } from "./warranty-claim.entity";
 
 export {
+  Activity,
   Call,
   Client,
   Contract,
@@ -27,6 +30,7 @@ export {
   InterventionPart,
   Invoice,
   Part,
+  Proposal,
   Quote,
   TeamsMessage,
   TechnicianShift,
@@ -35,6 +39,7 @@ export {
 };
 
 export const entities = [
+  Activity,
   Call,
   Client,
   Contract,
@@ -46,6 +51,7 @@ export const entities = [
   InterventionPart,
   Invoice,
   Part,
+  Proposal,
   Quote,
   TeamsMessage,
   TechnicianShift,

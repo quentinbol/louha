@@ -1,6 +1,7 @@
 import { Elysia, t } from "elysia";
 import type { EntityMetadata, EntityTarget, ObjectLiteral, SelectQueryBuilder } from "typeorm";
 import { AppDataSource } from "../../database/data-source";
+import { badRequest } from "../http-error";
 
 export interface CrudOptions<T> {
   /** Route prefix, e.g. "/clients" */
@@ -10,6 +11,8 @@ export interface CrudOptions<T> {
   search?: (keyof T & string)[];
   /** Default sort, e.g. "-createdAt". */
   defaultSort?: string;
+  /** false = GET routes only. */
+  writable?: boolean;
 }
 
 const DEFAULT_LIMIT = 50;
@@ -36,7 +39,7 @@ const listQuery = t.Object(
   {
     additionalProperties: true,
     description:
-      "Any other key filters on a field: status=actif, status=actif,resilie, endDate[lte]=2027-01-01, contractId=null",
+      "Any other key filters on a field: status=actif, status=actif,resilie, endDate[lte]=2027-01-01, contractId=null, contractId=!null. Unknown keys return 400.",
   },
 );
 
@@ -45,11 +48,12 @@ const idParams = t.Object({
 });
 const body = t.Record(t.String(), t.Any());
 
+const fieldNames = (meta: EntityMetadata) => meta.columns.map((column) => column.propertyName);
+
 /** Writable payload: drops unknown keys and read-only fields. */
 const toPayload = (meta: EntityMetadata, input: Record<string, unknown>) => {
   const payload: Record<string, unknown> = {};
-  for (const column of meta.columns) {
-    const key = column.propertyName;
+  for (const key of fieldNames(meta)) {
     if (!READ_ONLY.has(key) && key in input) payload[key] = input[key];
   }
   return payload;
@@ -62,10 +66,12 @@ const applyFilters = <T extends ObjectLiteral>(
 ) => {
   let index = 0;
   for (const [rawKey, rawValue] of Object.entries(query)) {
-    if (RESERVED.has(rawKey) || rawValue === undefined || rawValue === "") continue;
+    if (RESERVED.has(rawKey) || rawValue === undefined) continue;
     const match = rawKey.match(/^(\w+)(?:\[(gte|lte|gt|lt|ne)\])?$/);
     const column = match && meta.findColumnWithPropertyName(match[1]);
-    if (!match || !column) continue;
+    if (!match || !column) {
+      throw badRequest(`Unknown filter "${rawKey}"`, { allowed: fieldNames(meta) });
+    }
 
     const field = `"e"."${column.databaseName}"`;
     const param = `p${index++}`;
@@ -85,15 +91,16 @@ const applyFilters = <T extends ObjectLiteral>(
  * Generic REST resource for an entity:
  *   GET    /           list (filters, search, sort, pagination, relations)
  *   GET    /:id        one record, by UUID or legacy reference
- *   POST   /           create
- *   PATCH  /:id        partial update
- *   DELETE /:id        delete
+ *   POST   /           create          (writable only)
+ *   PATCH  /:id        partial update  (writable only)
+ *   DELETE /:id        delete          (writable only)
  */
 export const crudController = <T extends ObjectLiteral>({
   path,
   entity,
   search = [],
   defaultSort = "-createdAt",
+  writable = true,
 }: CrudOptions<T>) => {
   const repository = () => AppDataSource.getRepository(entity);
   const metadata = () => AppDataSource.getMetadata(entity);
@@ -101,11 +108,12 @@ export const crudController = <T extends ObjectLiteral>({
 
   const relationsFrom = (include?: string) => {
     if (!include) return [];
-    const allowed = new Set(metadata().relations.map((relation) => relation.propertyName));
-    return include
-      .split(",")
-      .map((name) => name.trim())
-      .filter((name) => allowed.has(name));
+    const allowed = metadata().relations.map((relation) => relation.propertyName);
+    const names = include.split(",").map((name) => name.trim());
+    const unknown = names.filter((name) => !allowed.includes(name));
+    if (unknown.length > 0)
+      throw badRequest(`Unknown relation "${unknown.join(", ")}"`, { allowed });
+    return names;
   };
 
   const findOne = (id: string, include?: string) => {
@@ -119,7 +127,7 @@ export const crudController = <T extends ObjectLiteral>({
     return qb.getOne();
   };
 
-  return new Elysia({ prefix: path, tags: [tag] })
+  const routes = new Elysia({ prefix: path, tags: [tag] })
     .get(
       "/",
       async ({ query }) => {
@@ -132,7 +140,8 @@ export const crudController = <T extends ObjectLiteral>({
           qb.leftJoinAndSelect(`e.${relation}`, relation);
         applyFilters(qb, meta, query);
 
-        if (query.q && search.length > 0) {
+        if (query.q) {
+          if (search.length === 0) throw badRequest(`Text search (q) is not available on ${tag}`);
           const conditions = search
             .map((property) => meta.findColumnWithPropertyName(property))
             .filter((column) => column !== undefined)
@@ -141,10 +150,15 @@ export const crudController = <T extends ObjectLiteral>({
         }
 
         for (const field of (query.sort ?? defaultSort).split(",")) {
-          const descending = field.startsWith("-");
-          const column = meta.findColumnWithPropertyName(field.replace(/^-/, "").trim());
-          if (column)
-            qb.addOrderBy(`e.${column.propertyName}`, descending ? "DESC" : "ASC", "NULLS LAST");
+          const name = field.trim().replace(/^-/, "");
+          const column = meta.findColumnWithPropertyName(name);
+          if (!column)
+            throw badRequest(`Unknown sort field "${name}"`, { allowed: fieldNames(meta) });
+          qb.addOrderBy(
+            `e.${column.propertyName}`,
+            field.trim().startsWith("-") ? "DESC" : "ASC",
+            "NULLS LAST",
+          );
         }
         qb.addOrderBy("e.id", "ASC"); // stable pagination
 
@@ -167,7 +181,11 @@ export const crudController = <T extends ObjectLiteral>({
         query: t.Object({ include: t.Optional(t.String()) }),
         detail: { summary: `Get one ${tag} record` },
       },
-    )
+    );
+
+  if (!writable) return routes;
+
+  return routes
     .post(
       "/",
       async ({ body, status }) => {

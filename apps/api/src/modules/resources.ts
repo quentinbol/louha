@@ -1,5 +1,8 @@
-import { crudController } from "../common/crud/crud.controller";
+import type { ObjectLiteral } from "typeorm";
+import { type CrudOptions, crudController } from "../common/crud/crud.controller";
+import { env } from "../config/env";
 import {
+  Activity,
   Call,
   Client,
   Contract,
@@ -11,6 +14,7 @@ import {
   InterventionPart,
   Invoice,
   Part,
+  Proposal,
   Quote,
   TeamsMessage,
   TechnicianShift,
@@ -18,84 +22,98 @@ import {
   WarrantyClaim,
 } from "../database/entities";
 
+/** Tables imported from the legacy exports: read-only when READ_ONLY_IMPORT=true. */
+const imported = <T extends ObjectLiteral>(options: CrudOptions<T>) =>
+  crudController({ ...options, writable: !env.READ_ONLY_IMPORT });
+
 /** CRUD endpoints for every table. */
 export const resources = [
+  // App state: always writable.
+  crudController({ path: "/proposals", entity: Proposal, defaultSort: "-createdAt" }),
   crudController({
+    path: "/activities",
+    entity: Activity,
+    search: ["text"],
+    defaultSort: "-createdAt",
+  }),
+
+  // Imported data.
+  imported({
     path: "/clients",
     entity: Client,
     search: ["name", "reference", "siret", "city", "brand", "email"],
     defaultSort: "name",
   }),
-  crudController({
+  imported({
     path: "/contracts",
     entity: Contract,
     search: ["reference"],
     defaultSort: "endDate",
   }),
-  crudController({
+  imported({
     path: "/equipment",
     entity: Equipment,
     search: ["reference", "type", "brand", "model", "serialNumber"],
     defaultSort: "reference",
   }),
-  crudController({
+  imported({
     path: "/interventions",
     entity: Intervention,
     search: ["reference", "reportedSymptom", "report", "equipmentLabel"],
     defaultSort: "-scheduledDate",
   }),
-  crudController({ path: "/intervention-parts", entity: InterventionPart }),
-  crudController({
+  imported({ path: "/intervention-parts", entity: InterventionPart }),
+  imported({
     path: "/quotes",
     entity: Quote,
     search: ["reference", "subject"],
     defaultSort: "-requestedOn",
   }),
-  crudController({
+  imported({
     path: "/invoices",
     entity: Invoice,
     search: ["reference", "clientLabel"],
     defaultSort: "-issuedOn",
   }),
-  crudController({
+  imported({
     path: "/employees",
     entity: Employee,
     search: ["firstName", "lastName", "reference", "initials", "jobTitle"],
     defaultSort: "lastName",
   }),
-  crudController({ path: "/technician-shifts", entity: TechnicianShift, defaultSort: "-date" }),
-  crudController({
+  imported({ path: "/technician-shifts", entity: TechnicianShift, defaultSort: "-date" }),
+  imported({
     path: "/parts",
     entity: Part,
     search: ["reference", "label", "brand"],
     defaultSort: "reference",
   }),
-  crudController({ path: "/van-stock-items", entity: VanStockItem }),
-  crudController({
+  imported({ path: "/van-stock-items", entity: VanStockItem }),
+  imported({
     path: "/warranty-claims",
     entity: WarrantyClaim,
     search: ["reference"],
     defaultSort: "-claimedOn",
   }),
-  crudController({
+  imported({
     path: "/emails",
     entity: Email,
     search: ["subject", "body", "fromAddress", "toAddress"],
     defaultSort: "-sentAt",
   }),
-  crudController({
+  imported({
     path: "/teams-messages",
     entity: TeamsMessage,
     search: ["text"],
     defaultSort: "-sentAt",
   }),
-  crudController({
+  imported({
     path: "/calls",
     entity: Call,
     search: ["callerPhone", "note"],
     defaultSort: "-calledAt",
   }),
-  crudController({
+  imported({
     path: "/documents",
     entity: Document,
     search: ["title", "content"],

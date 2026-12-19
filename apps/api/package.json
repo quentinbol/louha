@@ -23,6 +23,7 @@
   },
   "devDependencies": {
     "@types/bun": "^1.5.0",
+    "@types/pg": "^8.23.1",
     "csv-parse": "^7.0.3",
     "typescript": "^6.0.3"
   }

@@ -1,4 +1,6 @@
-import { Column, Entity, Index, JoinColumn, ManyToOne, type Relation } from "typeorm";
+import { BeforeInsert, Column, Entity, Index, JoinColumn, ManyToOne, type Relation } from "typeorm";
+import { endOfTerm } from "../../common/dates";
+import type { Branch } from "../enums";
 import { numeric } from "../transformers";
 import { BaseEntity } from "./base.entity";
 import { Client } from "./client.entity";
@@ -13,6 +15,11 @@ export class Contract extends BaseEntity {
   @Index({ unique: true })
   @Column({ type: "varchar", length: 20, nullable: true })
   reference: string | null;
+
+  /** Same as the client's branch. */
+  @Index()
+  @Column({ type: "varchar", length: 10 })
+  branch: Branch;
 
   @Index()
   @Column({ type: "uuid" })
@@ -39,6 +46,7 @@ export class Contract extends BaseEntity {
   @Column({ type: "smallint", default: 0 })
   equipmentCount: number;
 
+  /** End of the current yearly term. Defaults to one year after the start date. */
   @Index()
   @Column({ type: "date", nullable: true })
   endDate: string | null;
@@ -49,4 +57,9 @@ export class Contract extends BaseEntity {
 
   @Column({ type: "date", nullable: true })
   lastRenewalDate: string | null;
+
+  @BeforeInsert()
+  setDefaultEndDate() {
+    if (!this.endDate && this.startDate) this.endDate = endOfTerm(this.startDate);
+  }
 }

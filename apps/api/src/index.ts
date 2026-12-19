@@ -1,3 +1,6 @@
+// Timestamps in the data are French local times stored without zone: keep them as-is.
+process.env.TZ = "UTC";
+
 import { app } from "./app";
 import { env } from "./config/env";
 import { AppDataSource } from "./database/data-source";

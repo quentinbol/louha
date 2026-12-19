@@ -32,6 +32,9 @@ services:
       PORT: 8082
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       CORS_ORIGIN: ${CORS_ORIGIN:-https://louha.fr}
+      READ_ONLY_IMPORT: ${READ_ONLY_IMPORT:-true}
+      REFERENCE_DATE: ${REFERENCE_DATE:-2026-12-01}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     ports:
       - "127.0.0.1:8082:8082"
     depends_on:

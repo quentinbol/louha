@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { HttpError } from "../../common/http-error";
 import { env } from "../../config/env";
 
-export const AI_MODEL = "claude-opus-5-5";
+export const AI_MODEL = "claude-sonnet-5-5";
 
 /** Per attempt; the SDK retries once on timeouts, rate limits and server errors. */
 const ATTEMPT_TIMEOUT_MS = 60_000;

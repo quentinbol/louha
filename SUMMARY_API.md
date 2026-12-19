@@ -13,7 +13,7 @@ Backend of Louha, the "contract guardian" for Brévane Froid & Cuisine (Kaoly ha
 |---|---|
 | Runtime | Bun 1.5, Elysia 1.4, TypeScript |
 | Database | PostgreSQL 18, TypeORM with migrations (`apps/api/src/database/migrations`) |
-| AI | Anthropic SDK, model `claude-opus-5-5` |
+| AI | Anthropic SDK, model `claude-sonnet-5-5` |
 | Email | Resend: receiving, sending, MCP sign-in codes |
 | Deployment | Docker Compose: `docker-compose.yml` locally, `docker-compose.prod.yml` on the VPS |
 

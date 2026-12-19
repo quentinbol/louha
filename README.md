@@ -41,9 +41,40 @@ apps/api   Elysia on Bun, TypeORM             → api.louha.fr   (port 8082)
            PostgreSQL 18
 ```
 
+```mermaid
+flowchart TB
+  team(["Brévane team"]) --> app["apps/app<br/>Next.js · louha.fr"]
+  assistants(["Claude, ChatGPT"])
+
+  subgraph api["apps/api · Elysia on Bun · api.louha.fr"]
+    messages["Messages<br/>emails in and out, Teams"]
+    jobs["Automations<br/>(scheduled)"]
+    ai["AI<br/>chat and drafts"]
+    tools["Read-only<br/>data tools"]
+    brain["Brain<br/>renewals, risks, prices"]
+    mcp["MCP server<br/>/mcp"]
+
+    mcp --> tools
+    ai --> tools
+    jobs --> ai
+    jobs --> brain
+    tools --> brain
+  end
+
+  app -->|"relays every call<br/>with a server-side key"| api
+  assistants -->|OAuth| mcp
+
+  ai --> claude["Claude API"]
+  brain --> db[("PostgreSQL 18<br/>imported data + app state")]
+  messages --> db
+  messages <--> resend["Resend"]
+  messages --> teams["Microsoft Teams<br/>(simulated for now)"]
+```
+
 The browser only talks to the Next.js server, which relays its calls to the API with a key that never
-leaves the server. Claude reads the data through read-only tools, shared by the chat, the automations
-and the MCP server. Emails go through Resend.
+leaves the server. The brain computes every contract figure (due dates, risks, the cost of each plan)
+from the data, never from hardcoded values. Claude reads the data through read-only tools, shared by
+the chat, the automations and the MCP server. Emails go through Resend.
 
 ## Run it locally
 
@@ -81,8 +112,8 @@ bun run dev:app
 ```sh
 bun run lint
 bun run typecheck
-cd apps/api && bun test
-cd apps/app && node --test $(find components lib -name '*.test.mjs')
+(cd apps/api && bun test)
+(cd apps/app && node --test $(find components lib -name '*.test.mjs'))
 ```
 
 ## Deploy
@@ -101,8 +132,8 @@ Database migrations run when the API starts. Production settings are in the `.en
 - **The data is synthetic.** It stops on 1 December 2026, which is "today" for contracts and renewals
   (`REFERENCE_DATE`).
 - **Microsoft Teams is simulated** until a Microsoft 365 tenant is connected.
-- **Emails written in the chat** only reach the addresses in `EMAIL_LIVE_RECIPIENTS`. The others go to
-  a test mailbox.
+- **Emails sent by Louha** (renewal proposals and emails written in the chat) only reach our own domain
+  and the addresses in `EMAIL_LIVE_RECIPIENTS`. The others go to the `demo@` mailbox of our domain.
 
 ## More documentation
 

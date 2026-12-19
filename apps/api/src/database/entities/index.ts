@@ -13,6 +13,7 @@ import { Intervention } from "./intervention.entity";
 import { InterventionPart } from "./intervention-part.entity";
 import { Invoice } from "./invoice.entity";
 import { JobState } from "./job-state.entity";
+import { MailTemplate } from "./mail-template.entity";
 import { Part } from "./part.entity";
 import { PasswordReset } from "./password-reset.entity";
 import { Proposal } from "./proposal.entity";
@@ -40,6 +41,7 @@ export {
   InterventionPart,
   Invoice,
   JobState,
+  MailTemplate,
   Part,
   PasswordReset,
   Proposal,
@@ -68,6 +70,7 @@ export const entities = [
   InterventionPart,
   JobState,
   Invoice,
+  MailTemplate,
   Part,
   PasswordReset,
   Proposal,

@@ -9,6 +9,7 @@ import { authController } from "./modules/auth/auth.controller";
 import { authGuard } from "./modules/auth/auth.guard";
 import { brainController } from "./modules/brain/brain.controller";
 import { emailTemplatesController } from "./modules/email-templates/email-templates.controller";
+import { mailTemplatesController } from "./modules/email-templates/mail-templates.controller";
 import { healthController } from "./modules/health/health.controller";
 import { inboundController } from "./modules/inbound/inbound.controller";
 import { jobsController } from "./modules/jobs";
@@ -46,7 +47,8 @@ const app = new Elysia()
   .use(inboundController)
   .use(jobsController)
   .use(outboundController)
-  .use(emailTemplatesController);
+  .use(emailTemplatesController)
+  .use(mailTemplatesController);
 
 for (const resource of resources) app.use(resource);
 

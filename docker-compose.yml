@@ -51,6 +51,10 @@ services:
       context: .
       dockerfile: apps/app/Dockerfile
       target: dev
+    environment:
+      API_URL: http://api:8082
+      DEMO_EMAIL: ${DEMO_EMAIL:-}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
     ports:
       - "3002:3002"
     depends_on:

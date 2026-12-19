@@ -1,5 +1,5 @@
 import { Elysia, t } from "elysia";
-import { AI_MAX_WAIT_SECONDS, AI_MODEL, isAiConfigured } from "./ai.client";
+import { AI_MODEL, CHAT_MAX_WAIT_SECONDS, isAiConfigured } from "./ai.client";
 import { chat } from "./ai.service";
 
 const message = t.Object({
@@ -15,7 +15,7 @@ export const aiController = new Elysia({ prefix: "/ai", tags: ["ai"] })
     "/chat",
     ({ body, request, server }) => {
       // Bun closes idle connections after a few seconds, before a long answer is ready.
-      server?.timeout(request, AI_MAX_WAIT_SECONDS);
+      server?.timeout(request, CHAT_MAX_WAIT_SECONDS);
       return chat(body.messages);
     },
     {

@@ -9,6 +9,8 @@ const ATTEMPT_TIMEOUT_MS = 60_000;
 const MAX_RETRIES = 1;
 /** Longest a Claude call can take, retry and backoff included. */
 export const AI_MAX_WAIT_SECONDS = (ATTEMPT_TIMEOUT_MS / 1000) * (MAX_RETRIES + 1) + 10;
+/** A chat answer can take several Claude calls (tool rounds): give it the longest wait Bun allows. */
+export const CHAT_MAX_WAIT_SECONDS = 255;
 
 const client = env.ANTHROPIC_API_KEY
   ? new Anthropic({

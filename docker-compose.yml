@@ -53,8 +53,7 @@ services:
       target: dev
     environment:
       API_URL: http://api:8082
-      DEMO_EMAIL: ${DEMO_EMAIL:-}
-      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+      JWT_SECRET: ${JWT_SECRET:-local-development-secret-do-not-use-in-production}
     ports:
       - "3002:3002"
     depends_on:

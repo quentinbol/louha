@@ -4,7 +4,6 @@ import type {
   Client,
   Contract,
   Email,
-  Employee,
   Equipment,
   Intervention,
   ListParams,
@@ -58,10 +57,6 @@ export const resourcesApi = baseApi.injectEndpoints({
     listEmails: build.query<Page<Email>, ListParams>({
       query: (params) => ({ url: "/emails", params }),
     }),
-    getEmployee: build.query<Employee, string>({
-      query: (id) => `/employees/${ref(id)}`,
-      transformResponse: (response: One<Employee>) => response.data,
-    }),
   }),
 });
 
@@ -72,5 +67,4 @@ export const {
   useListEquipmentQuery,
   useListInterventionsQuery,
   useListEmailsQuery,
-  useGetEmployeeQuery,
 } = resourcesApi;

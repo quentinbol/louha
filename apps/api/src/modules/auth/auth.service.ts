@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { errors, jwtVerify, SignJWT } from "jose";
 import { badRequest, HttpError, unauthorized } from "../../common/http-error";
 import { env } from "../../config/env";
@@ -55,16 +56,44 @@ export const changePassword = async (
   return createSession(await users().save(user));
 };
 
+/**
+ * Bearer key of the Next.js server, which has no login (hackathon rule): it acts as the first
+ * admin. Same derivation as apps/app/lib/session/fetch-api.ts.
+ */
+const appKey = createHmac("sha256", env.JWT_SECRET).update("louha-app").digest();
+
+const isAppKey = (token: string) => {
+  const key = Buffer.from(token, "base64url");
+  return key.length === appKey.length && timingSafeEqual(key, appKey);
+};
+
+const findAppUser = async (): Promise<User> => {
+  const [admin] = await users().find({
+    where: { role: "admin" },
+    order: { createdAt: "ASC", id: "ASC" },
+    take: 1,
+  });
+  if (!admin) throw new HttpError(503, "No admin account: run bun run user:create-admin");
+  // No password is involved here, so a temporary one must not block the app.
+  return users().create({ ...admin, mustChangePassword: false });
+};
+
 /** Account of each authenticated request, set by the auth guard. */
 const requestUsers = new WeakMap<Request, User>();
 
 /**
- * Checks the `Authorization: Bearer <jwt>` header and loads the account, or throws a 401. The
+ * Checks the `Authorization: Bearer <jwt or app key>` header and loads the account, or throws a 401. The
  * account is read on every request: deleting it or changing its password takes effect at once.
  */
 export const authenticate = async (request: Request): Promise<User> => {
   const token = request.headers.get("authorization")?.match(/^Bearer +(\S+)$/i)?.[1];
   if (!token) throw unauthorized("Missing bearer token");
+
+  if (isAppKey(token)) {
+    const admin = await findAppUser();
+    requestUsers.set(request, admin);
+    return admin;
+  }
 
   const { payload } = await jwtVerify(token, secret, {
     algorithms: [ALGORITHM],

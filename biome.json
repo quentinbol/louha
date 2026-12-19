@@ -29,5 +29,18 @@
         "organizeImports": "on"
       }
     }
-  }
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["apps/app/components/ui/**"],
+      "linter": {
+        "enabled": false
+      }
+    }
+  ]
 }

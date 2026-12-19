@@ -2,9 +2,9 @@ import { Column, Entity, Index, JoinColumn, ManyToOne, type Relation } from "typ
 import { BaseEntity } from "./base.entity";
 import { User } from "./user.entity";
 
-/** Saved chat with the assistant. Private to its user, deleted with the account. */
+/** Saved chat with the assistant. Private to its user and visitor, deleted with the account. */
 @Entity("ai_conversations")
-@Index(["userId", "lastMessageAt"])
+@Index(["userId", "visitorId", "lastMessageAt"])
 export class AiConversation extends BaseEntity {
   @Column({ type: "uuid" })
   userId: string;
@@ -12,6 +12,10 @@ export class AiConversation extends BaseEntity {
   @ManyToOne(() => User, { onDelete: "CASCADE" })
   @JoinColumn({ name: "user_id" })
   user?: Relation<User>;
+
+  /** Browser that started it: visitors of the app have no login and share one account. */
+  @Column({ type: "uuid", nullable: true })
+  visitorId: string | null;
 
   /** Start of the first message, until the user renames it. */
   @Column({ type: "varchar", length: 120 })

@@ -2,6 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { type MouseEvent, useState } from "react";
+import { History } from "@/components/assistant/history";
+import { ASSISTANT_PATH } from "@/components/assistant/new-chat";
 import {
   Sidebar,
   SidebarContent,
@@ -18,13 +21,34 @@ import { NAV } from "./nav";
 export function AppSidebar() {
   const pathname = usePathname();
   const { setOpenMobile } = useSidebar();
+  /** On the assistant, the conversations replace the menu until the visitor asks for it back. */
+  const [menuWanted, setMenuWanted] = useState(false);
+
+  // Only once the assistant is left: at the click, the conversations would flash while the next
+  // page loads.
+  if (menuWanted && pathname !== ASSISTANT_PATH) setMenuWanted(false);
+
+  const followLink = (event: MouseEvent, href: string) => {
+    if (href !== ASSISTANT_PATH || pathname !== ASSISTANT_PATH) return setOpenMobile(false);
+    // Already there: only bring the conversations back, without leaving the open one.
+    event.preventDefault();
+    setMenuWanted(false);
+  };
+
+  if (pathname === ASSISTANT_PATH && !menuWanted) {
+    return (
+      <Sidebar>
+        <History onBack={() => setMenuWanted(true)} onNavigate={() => setOpenMobile(false)} />
+      </Sidebar>
+    );
+  }
 
   return (
     <Sidebar>
       <SidebarHeader className="px-3 pt-4 pb-3">
         <Link
           href="/tableau-de-bord"
-          onClick={() => setOpenMobile(false)}
+          onClick={(event) => followLink(event, "/tableau-de-bord")}
           className="rounded-md px-2.5 py-1"
         >
           <Brand />
@@ -47,7 +71,7 @@ export function AppSidebar() {
                       <Link
                         href={item.href}
                         aria-current={active ? "page" : undefined}
-                        onClick={() => setOpenMobile(false)}
+                        onClick={(event) => followLink(event, item.href)}
                       >
                         <item.icon />
                         <span>{item.label}</span>

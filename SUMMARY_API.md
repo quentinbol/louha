@@ -184,7 +184,8 @@ The chat and the MCP server share **the same 11 read-only data tools** (`apps/ap
 - **Endpoints:** `POST /ai/chat` and `GET /ai/status`.
 - **How it answers:** Claude calls the tools as needed, then answers from real figures.
 - **Response:** it includes `toolCalls`, so the app can show what each answer is based on.
-- **History:** `/ai/conversations` lists, starts, continues, renames and deletes saved conversations. They're private to each user, and the last 40 messages are sent to Claude as context.
+- **Format:** answers are Markdown, plus fenced blocks the app draws: `chart`, `kpis`, `contrats`, `timeline`, `email` and `suites` (follow-up questions). Their format is in `apps/api/src/modules/ai/chat.prompt.ts`.
+- **History:** `/ai/conversations` lists, starts, continues, renames and deletes saved conversations. They're private to each user and, when the `x-visitor-id` header is sent, to that visitor (the app has no login, so it sends one id per browser), and the last 40 messages are sent to Claude as context.
 
 **MCP server:**
 

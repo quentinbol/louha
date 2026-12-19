@@ -1,10 +1,12 @@
 import { Elysia, t } from "elysia";
+import { badRequest } from "../../common/http-error";
 import { currentUser } from "../auth/auth.service";
 import { CHAT_MAX_WAIT_SECONDS } from "./ai.client";
 import {
   deleteConversation,
   getConversation,
   listConversations,
+  type Owner,
   renameConversation,
   sendMessage,
 } from "./conversations.service";
@@ -14,12 +16,20 @@ const question = t.Object({
   message: t.String({ minLength: 1, maxLength: 20_000, pattern: "\\S" }),
 });
 
-/** Chat history. Each user only sees their own conversations, admins included. */
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** The app sends `x-visitor-id` (one id per browser), because all its visitors share one account. */
+const ownerOf = (request: Request): Owner => {
+  const visitorId = request.headers.get("x-visitor-id");
+  if (visitorId !== null && !UUID.test(visitorId)) throw badRequest("Invalid x-visitor-id");
+  return { userId: currentUser(request).id, visitorId };
+};
+
+/** Chat history. Each user (and visitor of the app) only sees their own, admins included. */
 export const conversationsController = new Elysia({ prefix: "/ai/conversations", tags: ["ai"] })
   .get(
     "/",
-    ({ query, request }) =>
-      listConversations(currentUser(request).id, query.page ?? 1, query.limit ?? 50),
+    ({ query, request }) => listConversations(ownerOf(request), query.page ?? 1, query.limit ?? 50),
     {
       query: t.Object({
         page: t.Optional(t.Numeric({ minimum: 1 })),
@@ -32,14 +42,14 @@ export const conversationsController = new Elysia({ prefix: "/ai/conversations",
     "/",
     async ({ body, request, server, status }) => {
       server?.timeout(request, CHAT_MAX_WAIT_SECONDS);
-      return status(201, { data: await sendMessage(currentUser(request).id, body.message) });
+      return status(201, { data: await sendMessage(ownerOf(request), body.message) });
     },
     { body: question, detail: { summary: "Start a conversation: ask a first question" } },
   )
   .get(
     "/:id",
     async ({ params, request }) => ({
-      data: await getConversation(currentUser(request).id, params.id),
+      data: await getConversation(ownerOf(request), params.id),
     }),
     { params, detail: { summary: "One conversation with all its messages" } },
   )
@@ -47,7 +57,7 @@ export const conversationsController = new Elysia({ prefix: "/ai/conversations",
     "/:id/messages",
     async ({ params, body, request, server, status }) => {
       server?.timeout(request, CHAT_MAX_WAIT_SECONDS);
-      const data = await sendMessage(currentUser(request).id, body.message, params.id);
+      const data = await sendMessage(ownerOf(request), body.message, params.id);
       return status(201, { data });
     },
     { params, body: question, detail: { summary: "Ask the next question of a conversation" } },
@@ -55,7 +65,7 @@ export const conversationsController = new Elysia({ prefix: "/ai/conversations",
   .patch(
     "/:id",
     async ({ params, body, request }) => ({
-      data: await renameConversation(currentUser(request).id, params.id, body.title),
+      data: await renameConversation(ownerOf(request), params.id, body.title),
     }),
     {
       params,
@@ -66,7 +76,7 @@ export const conversationsController = new Elysia({ prefix: "/ai/conversations",
   .delete(
     "/:id",
     async ({ params, request, status }) => {
-      await deleteConversation(currentUser(request).id, params.id);
+      await deleteConversation(ownerOf(request), params.id);
       return status(204, null);
     },
     { params, detail: { summary: "Delete a conversation and its messages" } },

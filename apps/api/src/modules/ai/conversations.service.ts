@@ -1,3 +1,4 @@
+import { IsNull } from "typeorm";
 import { HttpError, notFound } from "../../common/http-error";
 import { AppDataSource } from "../../database/data-source";
 import { AiConversation, AiMessage } from "../../database/entities";
@@ -6,6 +7,14 @@ import { chat } from "./ai.service";
 /** Older messages stay in the history but are no longer sent to Claude. Even: question + answer. */
 const MAX_CONTEXT_MESSAGES = 40;
 const TITLE_LENGTH = 80;
+
+/** Whose history it is: an account and, for the app (no login, one account), a browser. */
+export interface Owner {
+  userId: string;
+  visitorId: string | null;
+}
+
+const ownedBy = ({ userId, visitorId }: Owner) => ({ userId, visitorId: visitorId ?? IsNull() });
 
 const conversations = () => AppDataSource.getRepository(AiConversation);
 const messages = () => AppDataSource.getRepository(AiMessage);
@@ -26,8 +35,8 @@ const toPublicMessage = ({ id, role, content, toolCalls, createdAt }: AiMessage)
 });
 
 /** Someone else's conversation answers 404, like one that does not exist. */
-const findOwn = async (userId: string, id: string) => {
-  const conversation = await conversations().findOneBy({ id, userId });
+const findOwn = async (owner: Owner, id: string) => {
+  const conversation = await conversations().findOneBy({ id, ...ownedBy(owner) });
   if (!conversation) throw notFound("Conversation not found");
   return conversation;
 };
@@ -37,9 +46,9 @@ const titleFrom = (message: string) => {
   return line.length > TITLE_LENGTH ? `${line.slice(0, TITLE_LENGTH - 1).trimEnd()}…` : line;
 };
 
-export const listConversations = async (userId: string, page: number, limit: number) => {
+export const listConversations = async (owner: Owner, page: number, limit: number) => {
   const [data, total] = await conversations().findAndCount({
-    where: { userId },
+    where: ownedBy(owner),
     order: { lastMessageAt: "DESC", id: "ASC" },
     skip: (page - 1) * limit,
     take: limit,
@@ -50,8 +59,8 @@ export const listConversations = async (userId: string, page: number, limit: num
   };
 };
 
-export const getConversation = async (userId: string, id: string) => {
-  const conversation = await findOwn(userId, id);
+export const getConversation = async (owner: Owner, id: string) => {
+  const conversation = await findOwn(owner, id);
   const history = await messages().find({
     where: { conversationId: id },
     order: { position: "ASC" },
@@ -64,8 +73,8 @@ export const getConversation = async (userId: string, id: string) => {
  * answer are saved together once Claude has answered: after an error, the same question can simply
  * be sent again.
  */
-export const sendMessage = async (userId: string, content: string, id?: string) => {
-  const existing = id ? await findOwn(userId, id) : null;
+export const sendMessage = async (owner: Owner, content: string, id?: string) => {
+  const existing = id ? await findOwn(owner, id) : null;
   const recent = existing
     ? await messages().find({
         where: { conversationId: existing.id },
@@ -100,7 +109,8 @@ export const sendMessage = async (userId: string, content: string, id?: string) 
       ? { ...existing, lastMessageAt: answeredAt }
       : await manager.save(
           manager.create(AiConversation, {
-            userId,
+            userId: owner.userId,
+            visitorId: owner.visitorId,
             title: titleFrom(content),
             lastMessageAt: answeredAt,
           }),
@@ -132,13 +142,13 @@ export const sendMessage = async (userId: string, content: string, id?: string) 
   });
 };
 
-export const renameConversation = async (userId: string, id: string, title: string) => {
-  const conversation = await findOwn(userId, id);
+export const renameConversation = async (owner: Owner, id: string, title: string) => {
+  const conversation = await findOwn(owner, id);
   conversation.title = title.trim();
   return toPublicConversation(await conversations().save(conversation));
 };
 
-export const deleteConversation = async (userId: string, id: string) => {
-  const { affected } = await conversations().delete({ id, userId });
+export const deleteConversation = async (owner: Owner, id: string) => {
+  const { affected } = await conversations().delete({ id, ...ownedBy(owner) });
   if (!affected) throw notFound("Conversation not found");
 };

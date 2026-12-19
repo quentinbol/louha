@@ -43,15 +43,27 @@ export interface SentMessage {
 const assistantApi = baseApi.enhanceEndpoints({ addTagTypes: ["Conversation"] }).injectEndpoints({
   endpoints: (build) => ({
     getAssistantStatus: build.query<AssistantStatus, void>({ query: () => "/ai/status" }),
-    /** The signed-in user's own conversations, latest first. */
+    /** This visitor's own conversations, latest first (the API's largest page). */
     listConversations: build.query<ConversationSummary[], void>({
-      query: () => "/ai/conversations?limit=8",
+      query: () => "/ai/conversations?limit=100",
       transformResponse: (response: { data: ConversationSummary[] }) => response.data,
       providesTags: ["Conversation"],
     }),
     getConversation: build.query<Conversation, string>({
       query: (id) => `/ai/conversations/${id}`,
       transformResponse: (response: { data: Conversation }) => response.data,
+    }),
+    renameConversation: build.mutation<void, { id: string; title: string }>({
+      query: ({ id, title }) => ({
+        url: `/ai/conversations/${id}`,
+        method: "PATCH",
+        body: { title },
+      }),
+      invalidatesTags: ["Conversation"],
+    }),
+    deleteConversation: build.mutation<void, string>({
+      query: (id) => ({ url: `/ai/conversations/${id}`, method: "DELETE" }),
+      invalidatesTags: ["Conversation"],
     }),
     /** Starts a conversation, or continues `conversationId`. Claude reads the saved history. */
     sendMessage: build.mutation<SentMessage, { conversationId?: string; message: string }>({
@@ -70,6 +82,8 @@ export const {
   useGetAssistantStatusQuery,
   useListConversationsQuery,
   useLazyGetConversationQuery,
+  useRenameConversationMutation,
+  useDeleteConversationMutation,
   useSendMessageMutation,
 } = assistantApi;
 

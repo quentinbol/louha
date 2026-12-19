@@ -38,9 +38,6 @@
   --info: #1d4ed8;
   --info-soft: #eff4ff;
 
-  /* Séries des graphiques, toujours dans cet ordre (lisible en cas de daltonisme). */
-  --chart-6: #008a17;
-
   --sidebar: #ffffff;
   --sidebar-foreground: #3f4451;
   --sidebar-primary: #2563eb;
@@ -55,6 +52,7 @@
   --chart-3: #00b894;
   --chart-4: #f2a600;
   --chart-5: #ee7fac;
+  --chart-6: #008a17;
   --chart-positive: oklch(0.696 0.17 162.48);
   --chart-negative: oklch(0.637 0.237 25.331);
   --chart-background: oklch(1 0 0);

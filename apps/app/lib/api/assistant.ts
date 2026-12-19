@@ -1,4 +1,5 @@
 import type { FetchBaseQueryError } from "@reduxjs/toolkit/query";
+import { useStore } from "react-redux";
 import { baseApi } from "./base-api";
 
 export interface AssistantStatus {
@@ -18,6 +19,10 @@ export interface ConversationSummary {
   title: string;
   createdAt: string;
   lastMessageAt: string;
+  /** The automation that started it, null for a chat of the visitor. */
+  automationId: string | null;
+  /** Started by an automation and not opened yet. */
+  unread: boolean;
 }
 
 export interface ConversationMessage {
@@ -53,6 +58,18 @@ const assistantApi = baseApi.enhanceEndpoints({ addTagTypes: ["Conversation"] })
       query: (id) => `/ai/conversations/${id}`,
       transformResponse: (response: { data: Conversation }) => response.data,
     }),
+    /** Shown as read at once. If the call fails, the next list brings it back as unread. */
+    markConversationRead: build.mutation<void, string>({
+      query: (id) => ({ url: `/ai/conversations/${id}/read`, method: "PUT" }),
+      onQueryStarted: (id, { dispatch }) => {
+        dispatch(
+          assistantApi.util.updateQueryData("listConversations", undefined, (list) => {
+            const conversation = list.find((item) => item.id === id);
+            if (conversation) conversation.unread = false;
+          }),
+        );
+      },
+    }),
     renameConversation: build.mutation<void, { id: string; title: string }>({
       query: ({ id, title }) => ({
         url: `/ai/conversations/${id}`,
@@ -74,6 +91,17 @@ const assistantApi = baseApi.enhanceEndpoints({ addTagTypes: ["Conversation"] })
       }),
       transformResponse: (response: { data: SentMessage }) => response.data,
       invalidatesTags: ["Conversation"],
+      // Keeps a conversation already loaded complete: it opens from the cache.
+      onQueryStarted: async ({ conversationId }, { dispatch, queryFulfilled }) => {
+        if (!conversationId) return;
+        const sent = await queryFulfilled.catch(() => null);
+        if (!sent) return;
+        dispatch(
+          assistantApi.util.updateQueryData("getConversation", conversationId, (conversation) => {
+            conversation.messages.push(...sent.data.messages);
+          }),
+        );
+      },
     }),
   }),
 });
@@ -81,19 +109,36 @@ const assistantApi = baseApi.enhanceEndpoints({ addTagTypes: ["Conversation"] })
 export const {
   useGetAssistantStatusQuery,
   useListConversationsQuery,
+  useGetConversationQuery,
   useLazyGetConversationQuery,
+  useMarkConversationReadMutation,
   useRenameConversationMutation,
   useDeleteConversationMutation,
   useSendMessageMutation,
 } = assistantApi;
 
+export const usePrefetchConversation = () => assistantApi.usePrefetch("getConversation");
+
+/** What is already loaded, read without waiting: a conversation can then open in one frame. */
+export const useLoadedConversations = () => {
+  const store = useStore<{ api: ReturnType<typeof assistantApi.reducer> }>();
+  return {
+    conversation: (id: string) =>
+      assistantApi.endpoints.getConversation.select(id)(store.getState()).data,
+    isUnread: (id: string) =>
+      assistantApi.endpoints.listConversations
+        .select()(store.getState())
+        .data?.some((item) => item.id === id && item.unread) ?? false,
+  };
+};
+
 const ERRORS: Record<number, string> = {
   404: "Cette conversation n'existe plus. Commencez-en une nouvelle.",
   409: "Un autre message vient d'être envoyé dans cette conversation. Réessayez.",
-  422: "Claude a refusé de répondre à cette question.",
-  502: "Claude n'a pas pu terminer sa réponse. Réessayez.",
-  503: "Claude est indisponible pour le moment. Réessayez dans un instant.",
-  504: "Claude a mis trop de temps à répondre. Réessayez.",
+  422: "L'Assistant a refusé de répondre à cette question.",
+  502: "L'Assistant n'a pas pu terminer sa réponse. Réessayez.",
+  503: "L'Assistant est indisponible pour le moment. Réessayez dans un instant.",
+  504: "L'Assistant a mis trop de temps à répondre. Réessayez.",
 };
 
 export const assistantError = (error: unknown) => {

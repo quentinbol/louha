@@ -23,3 +23,6 @@ next-env.d.ts
 !.vscode/extensions.json
 
 data/
+
+# Claude Code personal settings
+.claude/settings.local.json

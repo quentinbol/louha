@@ -1,8 +1,9 @@
-import type { ConversationMessage, ToolCall } from "@/lib/api/assistant";
+import type { Conversation, ToolCall } from "@/lib/api/assistant";
+import type { AnswerRef } from "./answer/email/email-context";
 
 export type Answer =
   | { status: "pending" }
-  | { status: "done"; text: string; truncated: boolean; toolCalls: ToolCall[] }
+  | { status: "done"; text: string; truncated: boolean; toolCalls: ToolCall[]; saved: AnswerRef }
   | { status: "error"; message: string };
 
 export interface Exchange {
@@ -13,7 +14,7 @@ export interface Exchange {
 }
 
 /** A saved conversation as question/answer pairs: the API stores them in that order. */
-export const toExchanges = (messages: ConversationMessage[]): Exchange[] =>
+export const toExchanges = ({ id, messages }: Pick<Conversation, "id" | "messages">): Exchange[] =>
   messages.flatMap((message, i) => {
     const reply = messages[i + 1];
     if (message.role !== "user" || reply?.role !== "assistant") return [];
@@ -27,6 +28,7 @@ export const toExchanges = (messages: ConversationMessage[]): Exchange[] =>
           text: reply.content,
           truncated: false,
           toolCalls: reply.toolCalls,
+          saved: { conversationId: id, messageId: reply.id },
         },
       },
     ];
@@ -41,6 +43,8 @@ const TOOLS: Record<string, string> = {
   get_contract: "Contrat",
   get_client: "Client",
   list_inbox: "Boîte de réception",
+  list_emails: "Emails",
+  get_email: "Email",
   get_schedule: "Planning",
   list_tasks: "Tâches",
   list_documents: "Documents internes",

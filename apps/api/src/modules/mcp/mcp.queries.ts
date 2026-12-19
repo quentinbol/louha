@@ -154,3 +154,54 @@ export const getDocument = async (slug: string, language = "en") => {
 
 export const listDocuments = () =>
   query(`SELECT slug, kind, title FROM documents WHERE language = 'en' ORDER BY kind, slug`);
+
+export interface EmailSearch {
+  query?: string;
+  client?: string;
+  contract?: string;
+  direction?: "inbound" | "outbound";
+  unanswered: boolean;
+  limit: number;
+}
+
+const EMAIL_COLUMNS = `e.id, e.reference, e.direction, to_char(e.sent_at, 'YYYY-MM-DD HH24:MI') AS "sentAt",
+  e.from_address AS "from", e.to_address AS "to", e.subject, e.category, e.answered,
+  (SELECT json_build_object('reference', cl.reference, 'name', cl.name, 'email', cl.email)
+    FROM clients cl WHERE cl.id = e.client_id) AS client,
+  (SELECT c.reference FROM contracts c WHERE c.id = e.contract_id) AS contract`;
+
+export const listEmails = (search: EmailSearch) =>
+  query(
+    `SELECT ${EMAIL_COLUMNS}, left(e.body, 200) AS extract FROM emails e
+     WHERE ($1::text IS NULL OR concat_ws(' ', e.subject, e.body, e.from_address, e.to_address) ILIKE '%' || $1 || '%')
+       AND ($2::text IS NULL OR e.client_id = (SELECT id FROM clients WHERE reference = $2))
+       AND ($3::text IS NULL OR e.contract_id = (SELECT id FROM contracts WHERE reference = $3))
+       AND ($4::text IS NULL OR e.direction = $4)
+       AND (NOT $5::boolean OR (e.direction = 'inbound' AND e.answered = false))
+     ORDER BY e.sent_at DESC LIMIT $6`,
+    [
+      search.query ?? null,
+      search.client ?? null,
+      search.contract ?? null,
+      search.direction ?? null,
+      search.unanswered,
+      search.limit,
+    ],
+  );
+
+/** An email and the others of its conversation, oldest first. */
+export const getEmailThread = async (id: string) => {
+  const [email] = await query(
+    `SELECT ${EMAIL_COLUMNS}, left(e.body, 20000) AS body, e.attachments, e.thread_key FROM emails e
+     WHERE e.id::text = $1 OR e.reference = $1`,
+    [id],
+  );
+  if (!email) throw notFound(`Email ${id} not found`);
+  const { thread_key, ...rest } = email;
+  const otherMessages = await query(
+    `SELECT ${EMAIL_COLUMNS}, left(e.body, 3000) AS body FROM emails e
+     WHERE e.thread_key = $1 AND e.id <> $2 ORDER BY e.sent_at DESC LIMIT 10`,
+    [thread_key, email.id],
+  );
+  return { ...rest, otherMessages: otherMessages.reverse() };
+};

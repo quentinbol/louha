@@ -236,3 +236,88 @@
   --chart-segment-background: oklch(0.41 0.0127 248.14 / 0.25);
   --chart-segment-line: oklch(1 0 0 / 0.25);
 }
+
+/* Opening an automation's answer: the notification's orb and title travel to their place in the
+   chat, the page fades behind them, then the arrow draws down to the answer, which unfolds. */
+:root {
+  --ease-travel: cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-group(.chat-orb),
+  ::view-transition-group(.chat-question) {
+    animation-duration: 520ms;
+    animation-timing-function: var(--ease-travel);
+    z-index: 1;
+  }
+  /* The title becomes a longer question: each keeps its own size instead of stretching. */
+  ::view-transition-image-pair(.chat-question) {
+    overflow: clip;
+  }
+  ::view-transition-old(.chat-question),
+  ::view-transition-new(.chat-question) {
+    width: auto;
+    height: auto;
+  }
+  ::view-transition-old(.chat-question) {
+    animation-duration: 160ms;
+  }
+  ::view-transition-new(.chat-question) {
+    animation-duration: 320ms;
+    animation-delay: 120ms;
+    animation-fill-mode: both;
+  }
+  ::view-transition-group(.page-swap) {
+    animation: none;
+  }
+  ::view-transition-old(.page-swap) {
+    animation: 140ms ease-out both fade-away;
+  }
+  ::view-transition-new(.page-swap) {
+    animation: 300ms ease-out 80ms both fade-away reverse;
+  }
+  ::view-transition-old(.toast-exit) {
+    animation: 180ms ease-in both toast-away;
+  }
+}
+@keyframes fade-away {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes toast-away {
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+@keyframes arrow-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes answer-unfold {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .arrow-draw {
+    stroke-dasharray: 1;
+    animation: arrow-draw 420ms var(--ease-travel) 380ms backwards;
+  }
+  .arrow-head {
+    animation: answer-unfold 200ms ease-out 700ms backwards;
+  }
+  .answer-unfold {
+    animation: answer-unfold 560ms var(--ease-travel) 620ms backwards;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none;
+  }
+}

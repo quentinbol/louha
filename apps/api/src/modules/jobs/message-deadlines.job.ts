@@ -1,8 +1,10 @@
 import { parisTimestamp } from "../../common/paris-time";
 import { AppDataSource } from "../../database/data-source";
+import type { JobState } from "../../database/entities";
 import { isAiConfigured } from "../ai/ai.client";
 import { generateJson } from "../ai/ai.service";
 import { createTaskOnce } from "../tasks/tasks.service";
+import { notifyRun } from "./notify";
 import type { Job } from "./scheduler";
 
 /**
@@ -102,57 +104,88 @@ const newMessages = async (cursor: string | null): Promise<Message[]> =>
     [cursor, BATCH],
   );
 
+interface Reading {
+  read: number;
+  created: number;
+  /** Messages left for when Claude is configured. */
+  waiting?: number;
+  note?: string;
+}
+
+const summary = ({ read, created, waiting }: Reading, titles: string[]) => {
+  if (waiting) return `**${waiting} message(s) en attente** : l'Assistant n'est pas configuré.`;
+  if (!read)
+    return "**Aucun nouveau message.** Tous les emails et messages Teams reçus sont déjà lus.";
+  if (!created) return `**${read} message(s) lu(s)**, sans demande datée.`;
+  return `**${read} message(s) lu(s), ${created} tâche(s) créée(s) :**\n\n${titles.map((t) => `- ${t}`).join("\n")}`;
+};
+
+/** Reads the next messages and adds the title of each task it creates to `titles`. */
+const readMessages = async (state: JobState, titles: string[]): Promise<Reading> => {
+  const messages = await newMessages(state.cursor);
+  if (!messages.length) return { read: 0, created: 0 };
+  if (!isAiConfigured)
+    return {
+      read: 0,
+      created: 0,
+      waiting: messages.length,
+      note: "ANTHROPIC_API_KEY is not set",
+    };
+
+  const byId = new Map(messages.map((m) => [m.id, m]));
+  const prompt = messages
+    .map(
+      (m) =>
+        `<message id="${m.id}" type="${m.kind}" sentAt="${m.sentAt} (${weekday(m.sentAt)})" from="${m.author}"${m.clientName ? ` client="${m.clientName}"` : ""}>\n${m.text}\n</message>`,
+    )
+    .join("\n\n");
+  const { tasks } = await generateJson<Extracted>({ system: SYSTEM, prompt, schema: SCHEMA });
+
+  const counter = new Map<string, number>();
+  for (const task of tasks) {
+    const message = byId.get(task.messageId);
+    if (!message || !DATE.test(task.dueDate) || !task.title.trim()) continue; // ignore anything not grounded
+    const n = (counter.get(message.id) ?? 0) + 1;
+    counter.set(message.id, n);
+    const time = TIME.test(task.dueTime) ? task.dueTime : null;
+    const id = await createTaskOnce({
+      title: task.title.trim().slice(0, 200),
+      description: `« ${task.reason.trim()} »\n— ${message.author}, ${message.sentAt.replace("T", " ")}`,
+      kind: "echeance",
+      priority: task.priority,
+      dueAt: parisTimestamp(task.dueDate, time ?? "09:00"),
+      allDay: !time,
+      source: "message_deadlines",
+      sourceKey: `deadline:${message.id}:${n}`,
+      clientId: message.clientId,
+      emailId: message.kind === "email" ? message.id : null,
+      teamsMessageId: message.kind === "teams" ? message.id : null,
+      data: { quote: task.reason, messageKind: message.kind },
+    });
+    if (id) titles.push(task.title.trim().replace(/\s+/g, " "));
+  }
+
+  // Read up to the last message of this batch: the next run continues from there.
+  state.cursor = messages[messages.length - 1].position;
+  return { read: messages.length, created: titles.length };
+};
+
 export const messageDeadlinesJob: Job = {
   name: "message_deadlines",
   label: "Échéances repérées dans les nouveaux emails et messages Teams",
   schedule: { every: 5 },
-  run: async (state) => {
-    const messages = await newMessages(state.cursor);
-    if (!messages.length) return { read: 0, created: 0 };
-    if (!isAiConfigured)
-      return {
-        read: 0,
-        created: 0,
-        waiting: messages.length,
-        note: "ANTHROPIC_API_KEY is not set",
-      };
-
-    const byId = new Map(messages.map((m) => [m.id, m]));
-    const prompt = messages
-      .map(
-        (m) =>
-          `<message id="${m.id}" type="${m.kind}" sentAt="${m.sentAt} (${weekday(m.sentAt)})" from="${m.author}"${m.clientName ? ` client="${m.clientName}"` : ""}>\n${m.text}\n</message>`,
-      )
-      .join("\n\n");
-    const { tasks } = await generateJson<Extracted>({ system: SYSTEM, prompt, schema: SCHEMA });
-
-    let created = 0;
-    const counter = new Map<string, number>();
-    for (const task of tasks) {
-      const message = byId.get(task.messageId);
-      if (!message || !DATE.test(task.dueDate) || !task.title.trim()) continue; // ignore anything not grounded
-      const n = (counter.get(message.id) ?? 0) + 1;
-      counter.set(message.id, n);
-      const time = TIME.test(task.dueTime) ? task.dueTime : null;
-      const id = await createTaskOnce({
-        title: task.title.trim().slice(0, 200),
-        description: `« ${task.reason.trim()} »\n— ${message.author}, ${message.sentAt.replace("T", " ")}`,
-        kind: "echeance",
-        priority: task.priority,
-        dueAt: parisTimestamp(task.dueDate, time ?? "09:00"),
-        allDay: !time,
-        source: "message_deadlines",
-        sourceKey: `deadline:${message.id}:${n}`,
-        clientId: message.clientId,
-        emailId: message.kind === "email" ? message.id : null,
-        teamsMessageId: message.kind === "teams" ? message.id : null,
-        data: { quote: task.reason, messageKind: message.kind },
+  run: async (state, requestedBy) => {
+    const sentAt = new Date();
+    const titles: string[] = [];
+    const reading = await readMessages(state, titles);
+    if (requestedBy) {
+      await notifyRun(requestedBy, {
+        title: "Lecture des messages",
+        question: "Y a-t-il des demandes datées dans les nouveaux messages ?",
+        sentAt,
+        answer: summary(reading, titles),
       });
-      if (id) created += 1;
     }
-
-    // Read up to the last message of this batch: the next run continues from there.
-    state.cursor = messages[messages.length - 1].position;
-    return { read: messages.length, created };
+    return { ...reading };
   },
 };

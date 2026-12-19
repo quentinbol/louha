@@ -5,6 +5,7 @@ import { isAiConfigured } from "../ai/ai.client";
 import { generateText } from "../ai/ai.service";
 import { getContractCard, getUpcomingRenewals } from "../brain/brain.service";
 import { createTaskOnce, taskExists } from "../tasks/tasks.service";
+import { cell, notifyRun } from "./notify";
 import type { Job } from "./scheduler";
 
 /**
@@ -63,11 +64,39 @@ Réponds en français, 3 puces courtes au maximum, sans formule de politesse. Ch
   return text.trim();
 };
 
+interface Draft {
+  reference: string;
+  client: string;
+  endDate: string;
+}
+
+const LISTED = 15;
+
+const summary = (drafts: Draft[], candidates: number) => {
+  if (!drafts.length) {
+    return candidates
+      ? `**Aucun nouveau brouillon à préparer.** ${candidates} contrat(s) se terminent dans les ${LEAD_DAYS} jours sans proposition envoyée, et leur brouillon est déjà prêt dans les échéances.`
+      : `**Rien à préparer.** Tous les contrats qui se terminent dans les ${LEAD_DAYS} jours ont déjà leur proposition.`;
+  }
+  const rows = drafts
+    .slice(0, LISTED)
+    .map(
+      (d) => `| ${d.reference} | ${cell(d.client)} | ${d.endDate.split("-").reverse().join("/")} |`,
+    );
+  const left = drafts.length - rows.length;
+  return [
+    `**${drafts.length} brouillon(s) de renouvellement préparé(s).** Il vous reste à les valider dans les échéances : rien n'a été envoyé.`,
+    `| Contrat | Client | Échéance |\n|---|---|---|\n${rows.join("\n")}`,
+    ...(left > 0 ? [`Et ${left} autre(s).`] : []),
+  ].join("\n\n");
+};
+
 export const renewalDraftsJob: Job = {
   name: "renewal_drafts",
   label: "Brouillons de renouvellement (contrats échéant sous 60 jours)",
   schedule: { dailyAt: "06:30" },
-  run: async () => {
+  run: async (_state, requestedBy) => {
+    const sentAt = new Date();
     const asOf = env.REFERENCE_DATE;
     const upcoming = await getUpcomingRenewals(asOf, LEAD_DAYS, "expresse");
     const candidates = upcoming.data.filter((c) => !c.proposalSent && c.daysLeft >= 0);
@@ -80,11 +109,11 @@ export const renewalDraftsJob: Job = {
       ).map((row: { contract_id: string }) => row.contract_id),
     );
 
-    let created = 0;
+    const drafts: Draft[] = [];
     let usedAi = 0;
     let skipped = 0;
     for (const contract of candidates) {
-      if (created >= MAX_PER_RUN) break;
+      if (drafts.length >= MAX_PER_RUN) break;
       const row = contract as unknown as {
         id: string;
         reference: string;
@@ -152,8 +181,16 @@ export const renewalDraftsJob: Job = {
         );
         if (!id) throw new Error("task already exists"); // rolls back the proposal
       });
-      created += 1;
+      drafts.push({ reference: row.reference, client: row.client.name, endDate: row.endDate });
     }
-    return { asOf, candidates: candidates.length, created, usedAi, skipped };
+    if (requestedBy) {
+      await notifyRun(requestedBy, {
+        title: "Renouvellements",
+        question: "Quels contrats ont besoin d'une proposition de renouvellement ?",
+        sentAt,
+        answer: summary(drafts, candidates.length),
+      });
+    }
+    return { asOf, candidates: candidates.length, created: drafts.length, usedAi, skipped };
   },
 };

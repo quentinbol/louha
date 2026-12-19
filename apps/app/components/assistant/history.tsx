@@ -99,7 +99,8 @@ function DeleteConfirm({
   onClose: () => void;
   onDeleted: () => void;
 }) {
-  const [remove, { isLoading, isError }] = useDeleteConversationMutation();
+  const [remove, { isLoading, isError, error: failure }] = useDeleteConversationMutation();
+  const scheduled = failure && "status" in failure && failure.status === 409;
 
   const confirm = async () => {
     const { error } = await remove(conversation.id);
@@ -110,7 +111,11 @@ function DeleteConfirm({
     <div className="rounded-md bg-danger-soft p-2 text-[13px]">
       <p className="truncate font-medium">{conversation.title}</p>
       <p role={isError ? "alert" : undefined} className="mt-0.5 text-xs text-danger">
-        {isError ? "La suppression a échoué. Réessayez." : "Supprimer définitivement ?"}
+        {scheduled
+          ? "Un email est programmé dans cette conversation : annulez-le d'abord."
+          : isError
+            ? "La suppression a échoué. Réessayez."
+            : "Supprimer définitivement ?"}
       </p>
       <div className="mt-2 flex gap-1.5">
         <Button variant="destructive" size="sm" disabled={isLoading} onClick={confirm}>
@@ -144,9 +149,17 @@ function HistoryItem({ conversation, active, onOpen, onDeleted }: ItemProps) {
         title={conversation.title}
         aria-current={active ? "page" : undefined}
         onClick={onOpen}
-        className="min-w-0 flex-1 truncate rounded-md px-2.5 py-1.5 text-[13px]"
+        className={cn(
+          "flex min-w-0 flex-1 items-center gap-2 rounded-md px-2.5 py-1.5 text-[13px]",
+          conversation.unread && "font-semibold text-foreground",
+        )}
       >
-        {conversation.title}
+        <span className="min-w-0 truncate">{conversation.title}</span>
+        {conversation.unread && (
+          <span className="ml-auto size-2 shrink-0 rounded-full bg-primary">
+            <span className="sr-only">Non lue</span>
+          </span>
+        )}
       </Link>
       {/* Always visible on touch screens, which have no hover. */}
       <span className="flex shrink-0 overflow-hidden group-focus-within/item:w-auto group-hover/item:w-auto pointer-fine:w-0">

@@ -54,14 +54,16 @@ export function ContractPanel({ reference }: { reference: string }) {
     );
 
   const contractId = card.data.contract.id;
-  const editable = proposals.data.find(
-    (p) => p.contractId === contractId && (p.status === "brouillon" || p.status === "validee"),
-  );
+  const own = proposals.data.filter((p) => p.contractId === contractId);
+  // The one being written, else the one already sent, which can only be read.
+  const proposal =
+    own.find((p) => p.status === "brouillon" || p.status === "validee") ??
+    own.find((p) => p.status === "envoyee");
 
   return (
     <>
       {back}
-      <ProposalEditor key={contractId} card={card.data} facts={facts} proposal={editable} />
+      <ProposalEditor key={contractId} card={card.data} facts={facts} proposal={proposal} />
     </>
   );
 }

@@ -35,9 +35,16 @@ export interface TimelineEvent {
 }
 
 export interface EmailDraft {
-  to?: string;
+  to: string[];
+  cc: string[];
   subject: string;
   body: string;
+  /** Reference of the contract it is about. */
+  contract?: string;
+  /** Id of the email it answers. */
+  replyToEmailId?: string;
+  /** Asked for by the user: Paris time, "2026-12-21T09:00". */
+  sendAt?: string;
 }
 
 /** One colour per series: past six they can no longer be told apart. */
@@ -139,12 +146,19 @@ export const parseTimeline = (source: string) =>
       : null;
   });
 
-const EMAIL_HEADER = /^(à|objet)\s*:\s*(.*)$/i;
+const EMAIL_HEADER = /^(à|cc|objet|contrat|réponse à|envoi)\s*:\s*(.*)$/i;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const SEND_AT = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})$/;
 
-/** "À: …" and "Objet: …" lines, a blank line, then the body. */
+const toAddresses = (text = "") => [...new Set(text.split(/[\s,;]+/).filter(Boolean))];
+
+/**
+ * "À: …", "Objet: …" and the other header lines, a blank line, then the body. Only the subject and
+ * the body are needed: the user fills in the rest.
+ */
 export function parseEmail(source: string): EmailDraft | null {
   const lines = source.trim().split("\n");
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string | undefined> = {};
   let start = 0;
   for (const line of lines) {
     const header = EMAIL_HEADER.exec(line.trim().normalize("NFC"));
@@ -154,7 +168,18 @@ export function parseEmail(source: string): EmailDraft | null {
   }
   const body = lines.slice(start).join("\n").trim();
   if (!headers.objet || !body) return null;
-  return { to: headers.à || undefined, subject: headers.objet, body };
+  const contract = headers.contrat;
+  const replyTo = headers["réponse à"];
+  const sendAt = SEND_AT.exec(headers.envoi ?? "");
+  return {
+    to: toAddresses(headers.à),
+    cc: toAddresses(headers.cc),
+    subject: headers.objet,
+    body,
+    contract: contract && CONTRACT.test(contract) ? contract : undefined,
+    replyToEmailId: replyTo && UUID.test(replyTo) ? replyTo : undefined,
+    sendAt: sendAt ? `${sendAt[1]}T${sendAt[2]}` : undefined,
+  };
 }
 
 const CONTRACT = /^CT-(?:IDF|LY)-\d{4}$/;

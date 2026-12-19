@@ -23,4 +23,12 @@ export class AiConversation extends BaseEntity {
 
   @Column({ type: "timestamptz" })
   lastMessageAt: Date;
+
+  /** The automation that started it, null for a chat the user started. Kept once it is deleted. */
+  @Column({ type: "uuid", nullable: true })
+  automationId: string | null;
+
+  /** Started by an automation and not opened yet: the app counts these as notifications. */
+  @Column({ type: "boolean", default: false })
+  unread: boolean;
 }

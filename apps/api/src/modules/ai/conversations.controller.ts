@@ -6,6 +6,7 @@ import {
   deleteConversation,
   getConversation,
   listConversations,
+  markConversationRead,
   type Owner,
   renameConversation,
   sendMessage,
@@ -19,7 +20,7 @@ const question = t.Object({
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /** The app sends `x-visitor-id` (one id per browser), because all its visitors share one account. */
-const ownerOf = (request: Request): Owner => {
+export const ownerOf = (request: Request): Owner => {
   const visitorId = request.headers.get("x-visitor-id");
   if (visitorId !== null && !UUID.test(visitorId)) throw badRequest("Invalid x-visitor-id");
   return { userId: currentUser(request).id, visitorId };
@@ -61,6 +62,14 @@ export const conversationsController = new Elysia({ prefix: "/ai/conversations",
       return status(201, { data });
     },
     { params, body: question, detail: { summary: "Ask the next question of a conversation" } },
+  )
+  .put(
+    "/:id/read",
+    async ({ params, request, status }) => {
+      await markConversationRead(ownerOf(request), params.id);
+      return status(204, null);
+    },
+    { params, detail: { summary: "Mark a conversation started by an automation as read" } },
   )
   .patch(
     "/:id",

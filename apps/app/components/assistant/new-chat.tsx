@@ -8,6 +8,12 @@ export const ASSISTANT_PATH = "/assistant";
 export const CONVERSATION_PARAM = "conversation";
 export const conversationHref = (id: string) => `${ASSISTANT_PATH}?${CONVERSATION_PARAM}=${id}`;
 
+/** What moves from a notification to the first exchange of its conversation. */
+export const sharedNames = (conversationId: string) => ({
+  orb: `chat-orb-${conversationId}`,
+  question: `chat-question-${conversationId}`,
+});
+
 interface NewChat {
   /** Goes up at each request: an unsaved chat has no address of its own to leave. */
   requests: number;

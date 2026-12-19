@@ -1,6 +1,7 @@
 import { Orb } from "./orb";
 
 const SUGGESTIONS = [
+  "Analyse le dernier email d'un client qui n'est plus sous contrat et prépare la réponse.",
   "Quels contrats arrivent à échéance ce mois-ci sans proposition envoyée ?",
   "Montre l'évolution des contrats perdus par trimestre.",
   "Quels clients perdus nous ont écrit depuis la fin de leur contrat ?",

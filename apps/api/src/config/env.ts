@@ -47,6 +47,14 @@ export const env = {
   RESEND_API_KEY: Bun.env.RESEND_API_KEY || null,
   /** Sender of outgoing emails; replies come back through Resend receiving on the same domain. */
   EMAIL_FROM: Bun.env.EMAIL_FROM ?? "Louha <contact@louha.fr>",
+  /**
+   * Who really receives the emails sent from the chat (comma-separated addresses or @domains), besides
+   * our own domain. Others go to our test mailbox instead. "*" = everyone.
+   */
+  EMAIL_LIVE_RECIPIENTS: (Bun.env.EMAIL_LIVE_RECIPIENTS ?? "")
+    .split(",")
+    .map((email) => email.trim().toLowerCase())
+    .filter(Boolean),
   /** Signing secret of the Resend webhook (email.received). */
   RESEND_WEBHOOK_SECRET: Bun.env.RESEND_WEBHOOK_SECRET || null,
   /** Background sync of received emails, in seconds (0 = off). Catches missed webhooks. */

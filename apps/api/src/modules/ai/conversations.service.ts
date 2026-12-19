@@ -1,8 +1,10 @@
-import { IsNull } from "typeorm";
+import { type EntityManager, IsNull } from "typeorm";
 import { HttpError, notFound } from "../../common/http-error";
 import { AppDataSource } from "../../database/data-source";
 import { AiConversation, AiMessage } from "../../database/entities";
+import { listOutgoingEmails } from "../outbound/outgoing.service";
 import { chat } from "./ai.service";
+import { describeEmails } from "./chat.prompt";
 
 /** Older messages stay in the history but are no longer sent to Claude. Even: question + answer. */
 const MAX_CONTEXT_MESSAGES = 40;
@@ -19,12 +21,10 @@ const ownedBy = ({ userId, visitorId }: Owner) => ({ userId, visitorId: visitorI
 const conversations = () => AppDataSource.getRepository(AiConversation);
 const messages = () => AppDataSource.getRepository(AiMessage);
 
-const toPublicConversation = ({ id, title, createdAt, lastMessageAt }: AiConversation) => ({
-  id,
-  title,
-  createdAt,
-  lastMessageAt,
-});
+const toPublicConversation = (conversation: AiConversation) => {
+  const { id, title, createdAt, lastMessageAt, automationId, unread } = conversation;
+  return { id, title, createdAt, lastMessageAt, automationId, unread };
+};
 
 const toPublicMessage = ({ id, role, content, toolCalls, createdAt }: AiMessage) => ({
   id,
@@ -35,7 +35,7 @@ const toPublicMessage = ({ id, role, content, toolCalls, createdAt }: AiMessage)
 });
 
 /** Someone else's conversation answers 404, like one that does not exist. */
-const findOwn = async (owner: Owner, id: string) => {
+export const findOwn = async (owner: Owner, id: string) => {
   const conversation = await conversations().findOneBy({ id, ...ownedBy(owner) });
   if (!conversation) throw notFound("Conversation not found");
   return conversation;
@@ -68,6 +68,66 @@ export const getConversation = async (owner: Owner, id: string) => {
   return { ...toPublicConversation(conversation), messages: history.map(toPublicMessage) };
 };
 
+interface SavedExchange {
+  question: string;
+  sentAt: Date;
+  answer: string;
+  answeredAt: Date;
+  toolCalls: AiMessage["toolCalls"];
+}
+
+const saveExchange = (
+  manager: EntityManager,
+  conversationId: string,
+  position: number,
+  { question, sentAt, answer, answeredAt, toolCalls }: SavedExchange,
+) =>
+  manager.save([
+    manager.create(AiMessage, {
+      conversationId,
+      position,
+      role: "user",
+      content: question,
+      createdAt: sentAt,
+    }),
+    manager.create(AiMessage, {
+      conversationId,
+      position: position + 1,
+      role: "assistant",
+      content: answer,
+      toolCalls,
+      createdAt: answeredAt,
+    }),
+  ]);
+
+/** An automation's run, saved as if the owner had just asked: unread until they open it. */
+export const startAutomatedConversation = async (
+  manager: EntityManager,
+  owner: Owner,
+  {
+    automationId,
+    title,
+    ...exchange
+  }: SavedExchange & { automationId: string | null; title: string },
+) => {
+  const conversation = await manager.save(
+    manager.create(AiConversation, {
+      ...owner,
+      title,
+      lastMessageAt: exchange.answeredAt,
+      automationId,
+      unread: true,
+    }),
+  );
+  await saveExchange(manager, conversation.id, 0, exchange);
+  return conversation.id;
+};
+
+export const markConversationRead = async (owner: Owner, id: string) => {
+  const { affected } = await conversations().update({ id, ...ownedBy(owner) }, { unread: false });
+  if (!affected) throw notFound("Conversation not found");
+};
+
 /**
  * Asks Claude, in a saved conversation or in a new one when `id` is missing. The question and the
  * answer are saved together once Claude has answered: after an error, the same question can simply
@@ -89,7 +149,10 @@ export const sendMessage = async (owner: Owner, content: string, id?: string) =>
   }));
 
   const sentAt = new Date();
-  const { text, toolCalls, truncated } = await chat([...context, { role: "user", content }]);
+  const { text, toolCalls, truncated } = await chat(
+    [...context, { role: "user", content }],
+    existing ? describeEmails(await listOutgoingEmails(existing.id)) : "",
+  );
   // Happens when the tool rounds run out. Claude also refuses empty messages in a history.
   if (!text.trim()) throw new HttpError(502, "AI did not finish its answer, try again");
 
@@ -113,27 +176,18 @@ export const sendMessage = async (owner: Owner, content: string, id?: string) =>
             visitorId: owner.visitorId,
             title: titleFrom(content),
             lastMessageAt: answeredAt,
+            automationId: null,
+            unread: false,
           }),
         );
 
-    const conversationId = conversation.id;
-    const saved = await manager.save([
-      manager.create(AiMessage, {
-        conversationId,
-        position,
-        role: "user",
-        content,
-        createdAt: sentAt,
-      }),
-      manager.create(AiMessage, {
-        conversationId,
-        position: position + 1,
-        role: "assistant",
-        content: text,
-        toolCalls,
-        createdAt: answeredAt,
-      }),
-    ]);
+    const saved = await saveExchange(manager, conversation.id, position, {
+      question: content,
+      sentAt,
+      answer: text,
+      answeredAt,
+      toolCalls,
+    });
     return {
       conversation: toPublicConversation(conversation),
       messages: saved.map(toPublicMessage),
@@ -149,6 +203,10 @@ export const renameConversation = async (owner: Owner, id: string, title: string
 };
 
 export const deleteConversation = async (owner: Owner, id: string) => {
+  // Deleting it would silently cancel an email the user counts on.
+  const emails = await listOutgoingEmails((await findOwn(owner, id)).id);
+  if (emails.some(({ status }) => status === "programme" || status === "envoi"))
+    throw new HttpError(409, "An email of this conversation is scheduled: cancel it first");
   const { affected } = await conversations().delete({ id, ...ownedBy(owner) });
   if (!affected) throw notFound("Conversation not found");
 };

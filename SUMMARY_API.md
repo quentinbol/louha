@@ -59,7 +59,8 @@ Some volumes: 5,381 clients · 1,675 contracts · 54,083 visits · 41,324 invoic
 | `email_templates` | The company's own email wording (the renewal email for now) |
 | `tasks` | The calendar (see §7) |
 | `ai_conversations`, `ai_messages` | Saved AI chat history, private to each user |
-| `job_states` | Last run of each scheduled job |
+| `job_states` | Last run of each scheduled job, and whether it is on |
+| `automations` | Automations written in the app |
 
 **Gaps in the exports that the import fixed:**
 
@@ -167,17 +168,26 @@ GET /clients/CLI-10000          ← by UUID or by the original reference
 | `message_deadlines` | Every 5 min | Claude reads new live emails and Teams messages and turns dated requests ("avant vendredi") into tasks. Each message is read only once. |
 | `morning_brief` | Weekdays, 7:00 | Claude writes the day's priorities using the data tools. The brief is saved as an activity and emailed to `BRIEF_RECIPIENTS`. |
 
-`GET /jobs` lists each job and its last result. `POST /jobs/:name/run` runs a job now.
+`GET /jobs` lists each job and its last result. `POST /jobs/:name/run` runs a job now. With `?background=true` (the app's "Lancer maintenant" button) it answers 202 at once, and the outcome becomes an unread conversation for the caller; the brief is then not emailed. A run started before the job's time does not replace the planned one.
 
-**Without Claude:** drafts and the brief fall back to plain text. Deadline extraction waits until Claude is available, and no message is lost.
+**Automations written in the app** (`automations` table, at most 20): each one is a job named after its id. At the chosen Paris time and days, Claude follows the instructions with the read-only data tools, and its text is saved as an activity. Each run also starts an **unread conversation** in its author's chat history (same account and `x-visitor-id`), with the instructions as the question: the app shows it as a notification.
+
+| Route | |
+|---|---|
+| `POST /jobs`, `PUT /jobs/:name`, `DELETE /jobs/:name` | Add, change or delete an automation (`title`, `instructions`, `dailyAt`, `days` from 1 = Monday to 7). Deleting also removes its texts, not its conversations. `POST` takes `x-visitor-id`, like the chat. Built-in jobs can't be deleted |
+| `PUT /jobs/:name/schedule` | Move a built-in job: `dailyAt` and `days`, or `every` (minutes, 5 at least) for one that repeats |
+| `PUT /jobs/:name/enabled` | Turn any job on or off, built-in ones included |
+| `GET /jobs/:name/reports/:date` | The text a job wrote that day (automations and the morning brief). `GET /jobs` gives the days in `reportDays` |
+
+**Without Claude:** drafts and the brief fall back to plain text. Deadline extraction waits until Claude is available, and no message is lost. Automations written in the app need Claude: without it the run is marked as failed.
 
 ---
 
 ## 8. AI: chat and MCP server
 
-The chat and the MCP server share **the same 11 read-only data tools** (`apps/api/src/modules/mcp/tools.ts`):
+The chat and the MCP server share **the same 13 read-only data tools** (`apps/api/src/modules/mcp/tools.ts`):
 
-`search` · `fetch` · `get_dashboard` · `list_upcoming_renewals` · `list_lost_contracts` · `get_contract` · `get_client` · `list_inbox` · `get_schedule` · `list_tasks` · `list_documents`
+`search` · `fetch` · `get_dashboard` · `list_upcoming_renewals` · `list_lost_contracts` · `get_contract` · `get_client` · `list_inbox` · `list_emails` · `get_email` · `get_schedule` · `list_tasks` · `list_documents`
 
 **In-app chat:**
 
@@ -185,7 +195,9 @@ The chat and the MCP server share **the same 11 read-only data tools** (`apps/ap
 - **How it answers:** Claude calls the tools as needed, then answers from real figures.
 - **Response:** it includes `toolCalls`, so the app can show what each answer is based on.
 - **Format:** answers are Markdown, plus fenced blocks the app draws: `chart`, `kpis`, `contrats`, `timeline`, `email` and `suites` (follow-up questions). Their format is in `apps/api/src/modules/ai/chat.prompt.ts`.
-- **History:** `/ai/conversations` lists, starts, continues, renames and deletes saved conversations. They're private to each user and, when the `x-visitor-id` header is sent, to that visitor (the app has no login, so it sends one id per browser), and the last 40 messages are sent to Claude as context.
+- **Emails:** an `email` block becomes an editable form in the chat. `/ai/conversations/:id/emails` saves the draft, sends it or schedules it, always on a user's click. One draft can only leave once.
+- **Who receives them:** only `@louha.fr` and `EMAIL_LIVE_RECIPIENTS`. Any other recipient is replaced by `demo@louha.fr`, because the client data is synthetic and the app has no login.
+- **History:** `/ai/conversations` lists, starts, continues, renames and deletes saved conversations. They're private to each user and, when the `x-visitor-id` header is sent, to that visitor (the app has no login, so it sends one id per browser), and the last 40 messages are sent to Claude as context. Each one has `automationId` and `unread`; `PUT /ai/conversations/:id/read` marks it as read.
 
 **MCP server:**
 
@@ -213,6 +225,7 @@ Server settings go in the root `.env` (production) or `apps/api/.env` (local `bu
 | `RESEND_API_KEY` | for email | Receiving, sending, MCP codes |
 | `RESEND_WEBHOOK_SECRET` | no | Instant delivery (otherwise the 60-second sync) |
 | `EMAIL_FROM` | no (`Louha <contact@louha.fr>`) | Sender |
+| `EMAIL_LIVE_RECIPIENTS` | no | Addresses or `@domains` the chat's emails really reach (`*` = everyone) |
 | `ANTHROPIC_API_KEY` | for AI | Chat, jobs, deadline extraction |
 | `MCP_ALLOWED_EMAILS` | for MCP | Who may sign in |
 | `JOBS_ENABLED`, `BRIEF_RECIPIENTS` | no | Scheduled jobs, brief recipients |

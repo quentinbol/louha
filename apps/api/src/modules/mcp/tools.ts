@@ -16,8 +16,10 @@ import { listTasks } from "../tasks/tasks.service";
 import {
   getClientOverview,
   getDocument,
+  getEmailThread,
   getSchedule,
   listDocuments,
+  listEmails,
   searchAll,
   truncate,
 } from "./mcp.queries";
@@ -212,6 +214,37 @@ export const louhaTools: LouhaTool[] = [
         data: inbox.data.map((m) => ({ ...m, body: truncate(field(m, "body")) })),
       };
     },
+  }),
+  defineTool({
+    name: "list_emails",
+    title: "Emails",
+    description:
+      "Search all stored emails, received and sent, newest first: by words, client or contract. Returns a short extract and the id to pass to get_email. For the customer emails to handle first, use list_inbox.",
+    input: {
+      query: z
+        .string()
+        .optional()
+        .describe("Words in the subject, the text or an address, e.g. 'attestation'"),
+      client: z.string().optional().describe("Client reference, e.g. CLI-16765 or 411LY1350"),
+      contract: z.string().optional().describe("Contract reference, e.g. CT-LY-1266"),
+      direction: z
+        .enum(["inbound", "outbound"])
+        .optional()
+        .describe("inbound = received, outbound = sent by Brévane"),
+      unanswered: z.boolean().default(false).describe("Only received emails without an answer"),
+      limit: limit(20, 50),
+    },
+    run: listEmails,
+  }),
+  defineTool({
+    name: "get_email",
+    title: "Email",
+    description:
+      "One email in full with the rest of its conversation, the sender's address, the client and the contract. Use it to analyse what an email asks for, and before writing an answer.",
+    input: {
+      id: z.string().describe("Email id from list_emails or list_inbox, or its reference (M…)"),
+    },
+    run: ({ id }) => getEmailThread(id),
   }),
   defineTool({
     name: "get_schedule",

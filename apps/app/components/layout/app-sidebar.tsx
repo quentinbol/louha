@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { type MouseEvent, useState } from "react";
 import { History } from "@/components/assistant/history";
 import { ASSISTANT_PATH } from "@/components/assistant/new-chat";
+import { NotificationBell } from "@/components/notifications/notification-bell";
 import {
   Sidebar,
   SidebarContent,
@@ -45,7 +46,7 @@ export function AppSidebar() {
 
   return (
     <Sidebar>
-      <SidebarHeader className="px-3 pt-4 pb-3">
+      <SidebarHeader className="flex-row items-center justify-between px-3 pt-4 pb-3">
         <Link
           href="/tableau-de-bord"
           onClick={(event) => followLink(event, "/tableau-de-bord")}
@@ -53,6 +54,7 @@ export function AppSidebar() {
         >
           <Brand />
         </Link>
+        <NotificationBell />
       </SidebarHeader>
 
       <SidebarContent>

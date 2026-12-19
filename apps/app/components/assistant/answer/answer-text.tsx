@@ -20,6 +20,7 @@ const readFence = (node: ExtraProps["node"]) => {
   const classes = code.properties.className;
   return {
     language: LANGUAGE.exec(Array.isArray(classes) ? classes.join(" ") : "")?.[1] ?? "",
+    position: node?.position?.start.offset ?? 0,
     source: text?.type === "text" ? text.value.trimEnd() : "",
   };
 };

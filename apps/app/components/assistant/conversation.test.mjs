@@ -17,18 +17,22 @@ test("lookups read as what was looked up, each once", () => {
 
 test("a saved conversation becomes answered exchanges", () => {
   const at = "2026-12-19T10:00:00.000Z";
-  const exchanges = toExchanges([
-    { id: "q1", role: "user", content: "Q1", toolCalls: [], createdAt: at },
-    {
-      id: "a1",
-      role: "assistant",
-      content: "A1",
-      toolCalls: [{ name: "x", input: {} }],
-      createdAt: at,
-    },
-    { id: "q2", role: "user", content: "Q2", toolCalls: [], createdAt: at },
-    { id: "a2", role: "assistant", content: "A2", toolCalls: [], createdAt: at },
-  ]);
+  const exchanges = toExchanges({
+    id: "c1",
+    messages: [
+      { id: "q1", role: "user", content: "Q1", toolCalls: [], createdAt: at },
+      {
+        id: "a1",
+        role: "assistant",
+        content: "A1",
+        toolCalls: [{ name: "x", input: {} }],
+        createdAt: at,
+      },
+      { id: "q2", role: "user", content: "Q2", toolCalls: [], createdAt: at },
+      { id: "a2", role: "assistant", content: "A2", toolCalls: [], createdAt: at },
+    ],
+  });
+  assert.deepEqual(exchanges[0].answer.saved, { conversationId: "c1", messageId: "a1" });
   assert.deepEqual(
     exchanges.map((e) => [e.id, e.question, e.answer.text, e.answer.toolCalls.length]),
     [

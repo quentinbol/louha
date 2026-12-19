@@ -5,6 +5,7 @@ import { AppDataSource } from "../../database/data-source";
 import { Email } from "../../database/entities";
 import { renderEmail } from "../email-templates/email-templates.service";
 import { resend } from "../inbound/inbound.service";
+import { deliveryFor, isLiveRecipient } from "./recipients";
 import { replyAddressFor, senderAddress } from "./reply-address";
 
 /**
@@ -16,7 +17,15 @@ import { replyAddressFor, senderAddress } from "./reply-address";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
 
+export const isEmailAddress = (address: string) => EMAIL.test(address);
+
 export interface SendEmailInput {
+  /** Id of the stored email, when the caller needs to know it (a retry keeps the same one). */
+  id?: string;
+  /** Resend sends only once for the same key. */
+  idempotencyKey?: string;
+  /** Where it really goes, when not to `to` and `cc` (see recipients.ts). */
+  delivery?: { to: string[]; cc: string[] };
   to?: string[];
   cc?: string[];
   subject?: string;
@@ -85,17 +94,21 @@ export const sendEmail = async (input: SendEmailInput) => {
       .join(" ");
   }
 
-  const id = crypto.randomUUID();
-  const { data, error } = await resend.emails.send({
+  const id = input.id ?? crypto.randomUUID();
+  const payload = {
     from: env.EMAIL_FROM,
-    to,
-    cc: input.cc,
+    to: input.delivery?.to ?? to,
+    cc: input.delivery?.cc ?? input.cc,
     replyTo: replyAddressFor(id),
     subject,
     text: input.text,
     html: input.html,
     headers,
-  });
+  };
+  const { data, error } = await resend.emails.send(
+    payload,
+    input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : undefined,
+  );
   if (error || !data) throw new HttpError(502, `Resend refused the email: ${error?.message}`);
 
   const mailbox = senderAddress();
@@ -139,7 +152,7 @@ export const sendEmail = async (input: SendEmailInput) => {
       `INSERT INTO activities (kind, text, data, client_id, contract_id, email_id) VALUES ('email_sent', $1, $2, $3, $4, $5)`,
       [
         `Email envoyé à ${to.join(", ")} : ${subject}`,
-        { resendId: data.id },
+        { resendId: data.id, ...(input.delivery && { deliveredTo: input.delivery }) },
         clientId,
         contractId,
         id,
@@ -188,6 +201,7 @@ export const sendProposal = async (
 
   const email = await sendEmail({
     to: [recipient],
+    delivery: deliveryFor([recipient], []),
     subject,
     text: body,
     clientId: proposal.client_id,
@@ -200,5 +214,6 @@ export const sendProposal = async (
      WHERE id = $1 RETURNING *`,
     [proposalId, subject, body],
   );
-  return { proposal: updated, email };
+  /** redirected: it went to our test mailbox instead of the client (see recipients.ts). */
+  return { proposal: updated, email, redirected: !isLiveRecipient(recipient) };
 };

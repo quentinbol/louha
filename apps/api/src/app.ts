@@ -4,6 +4,7 @@ import { Elysia } from "elysia";
 import { errorHandler } from "./common/errors";
 import { env } from "./config/env";
 import { aiController } from "./modules/ai/ai.controller";
+import { conversationEmailsController } from "./modules/ai/conversation-emails.controller";
 import { conversationsController } from "./modules/ai/conversations.controller";
 import { authController } from "./modules/auth/auth.controller";
 import { authGuard } from "./modules/auth/auth.guard";
@@ -42,6 +43,7 @@ const app = new Elysia()
   .use(brainController)
   .use(aiController)
   .use(conversationsController)
+  .use(conversationEmailsController)
   .use(oauthController)
   .use(mcpController)
   .use(inboundController)

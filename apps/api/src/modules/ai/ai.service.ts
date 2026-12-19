@@ -4,7 +4,7 @@ import { z } from "zod";
 import { badRequest, HttpError } from "../../common/http-error";
 import { louhaTools } from "../mcp/tools";
 import { AI_MODEL, getAiClient, toHttpError } from "./ai.client";
-import { CHAT_SYSTEM } from "./chat.prompt";
+import { chatSystem } from "./chat.prompt";
 
 const MAX_TOKENS = 16_000;
 
@@ -155,9 +155,10 @@ export const generateJson = async <T>({
   return JSON.parse(text) as T;
 };
 
-export const chat = (messages: ChatMessage[]) => {
+/** `notes`: what happened in the app since the answers of this conversation. */
+export const chat = (messages: ChatMessage[], notes = "") => {
   if (messages[0]?.role !== "user" || messages.at(-1)?.role !== "user") {
     throw badRequest("The first and last messages must come from the user");
   }
-  return runWithTools({ system: CHAT_SYSTEM, messages });
+  return runWithTools({ system: chatSystem(notes), messages });
 };

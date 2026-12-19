@@ -33,6 +33,11 @@ export const brainApi = baseApi.enhanceEndpoints({ addTagTypes: ["Proposal"] }).
       transformResponse: (response: One<Proposal>) => response.data,
       invalidatesTags: ["Proposal"],
     }),
+    /** Emails a validated proposal to the client and marks it sent. */
+    sendProposal: build.mutation<{ redirected: boolean }, string>({
+      query: (id) => ({ url: `/brain/proposals/${ref(id)}/send`, method: "POST" }),
+      invalidatesTags: ["Proposal"],
+    }),
   }),
 });
 
@@ -42,4 +47,5 @@ export const {
   useGetContractCardQuery,
   useListProposalsQuery,
   useSaveProposalMutation,
+  useSendProposalMutation,
 } = brainApi;

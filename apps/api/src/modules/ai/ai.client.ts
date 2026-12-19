@@ -24,7 +24,7 @@ export const isAiConfigured = client !== null;
 
 /** Shared Claude client. The API starts without a key: only the /ai routes answer 503. */
 export const getAiClient = () => {
-  if (!client) throw new HttpError(503, "AI is not configured (ANTHROPIC_API_KEY)");
+  if (!client) throw new HttpError(503, "AI is not configured");
   return client;
 };
 

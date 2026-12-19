@@ -1,12 +1,15 @@
-import { addDays, parisNow } from "../../common/paris-time";
+import { parisNow } from "../../common/paris-time";
 import { env } from "../../config/env";
 import { AppDataSource } from "../../database/data-source";
+import type { JobState } from "../../database/entities";
 import { isAiConfigured } from "../ai/ai.client";
 import { runWithTools } from "../ai/ai.service";
 import { getInbox, getUpcomingRenewals } from "../brain/brain.service";
 import { resend } from "../inbound/inbound.service";
 import { LOUHA_INSTRUCTIONS } from "../mcp/tools";
 import { listTasks } from "../tasks/tasks.service";
+import { notifyRun } from "./notify";
+import { EVERY_DAY, nextDay, WEEKDAYS } from "./schedule";
 import type { Job } from "./scheduler";
 
 /**
@@ -85,14 +88,19 @@ const plainBrief = async (today: string) => {
   ].join("\n");
 };
 
+/** The days chosen in the app, or the job's own. */
+const daysOf = ({ schedule }: JobState) =>
+  schedule && "dailyAt" in schedule ? (schedule.days ?? EVERY_DAY) : WEEKDAYS;
+
 export const morningBriefJob: Job = {
   name: "morning_brief",
   label: "Brief du matin (jours ouvrés, 7 h)",
-  schedule: { dailyAt: "07:00", weekdaysOnly: true },
-  run: async () => {
+  schedule: { dailyAt: "07:00", days: WEEKDAYS },
+  run: async (state, requestedBy) => {
+    const sentAt = new Date();
     const today = parisNow().date;
     let text = "";
-    let toolCalls: { name: string }[] = [];
+    let toolCalls: { name: string; input: unknown }[] = [];
     let ai = false;
     if (isAiConfigured) {
       try {
@@ -119,12 +127,21 @@ export const morningBriefJob: Job = {
     );
 
     let sent = 0;
-    if (env.BRIEF_RECIPIENTS.length && resend) {
+    if (requestedBy) {
+      // Started by hand: for that person only, the team does not get a second email.
+      await notifyRun(requestedBy, {
+        title: "Brief du matin",
+        question: "Quelles sont les priorités du jour ?",
+        sentAt,
+        answer: text,
+        toolCalls,
+      });
+    } else if (env.BRIEF_RECIPIENTS.length && resend) {
       const { error } = await resend.emails.send({
         from: env.EMAIL_FROM,
         to: env.BRIEF_RECIPIENTS,
         subject,
-        text: `${text}\n\n—\nLouha · prochain brief le ${frenchDate(addDays(today, parisNow().weekday === 5 ? 3 : 1))}`,
+        text: `${text}\n\n—\nLouha · prochain brief le ${frenchDate(nextDay(today, daysOf(state)))}`,
       });
       if (error) throw new Error(`brief stored but not sent: ${error.message}`);
       sent = env.BRIEF_RECIPIENTS.length;

@@ -69,16 +69,20 @@ test("contracts are references only, each once", () => {
   assert.equal(parseContracts("le contrat de Vasseur"), null);
 });
 
-test("an email needs a subject and a body, not a recipient", () => {
-  assert.deepEqual(
-    parseEmail("À: a@louha.fr\nObjet: Votre contrat : suite\n\nBonjour,\n\nMerci."),
-    {
-      to: "a@louha.fr",
-      subject: "Votre contrat : suite",
-      body: "Bonjour,\n\nMerci.",
-    },
-  );
-  assert.equal(parseEmail("Objet: Votre contrat\n\nBonjour").to, undefined);
+test("an email needs a subject and a body, the rest is for the user to fill", () => {
+  const id = "3f0c9a52-5d0e-4d35-9a53-0c8d3c1f7a11";
+  const headers = `À: a@louha.fr, b@louha.fr\nCc: c@louha.fr\nObjet: Votre contrat : suite\nContrat: CT-LY-1266\nRéponse à: ${id}\nEnvoi: 2026-12-21 09:00`;
+  assert.deepEqual(parseEmail(`${headers}\n\nBonjour,\n\nMerci.`), {
+    to: ["a@louha.fr", "b@louha.fr"],
+    cc: ["c@louha.fr"],
+    subject: "Votre contrat : suite",
+    body: "Bonjour,\n\nMerci.",
+    contract: "CT-LY-1266",
+    replyToEmailId: id,
+    sendAt: "2026-12-21T09:00",
+  });
+  const bare = parseEmail("Objet: Votre contrat\nEnvoi: demain\nRéponse à: lui\n\nBonjour");
+  assert.deepEqual([bare.to, bare.sendAt, bare.replyToEmailId], [[], undefined, undefined]);
   assert.equal(parseEmail("Bonjour"), null);
 });
 

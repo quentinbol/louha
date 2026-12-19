@@ -11,6 +11,8 @@ import {
   useGetAssistantStatusQuery,
   useLazyGetConversationQuery,
   useListConversationsQuery,
+  useLoadedConversations,
+  useMarkConversationReadMutation,
   useSendMessageMutation,
 } from "@/lib/api/assistant";
 import { Composer } from "./composer";
@@ -27,8 +29,7 @@ function useUnavailable() {
   if ((conversations.error as FetchBaseQueryError | undefined)?.status === 404) {
     return "Le chat n'est pas encore déployé sur l'API : il faut la redémarrer avec sa dernière version.";
   }
-  if (status.data && !status.data.configured)
-    return "Claude n'est pas configuré sur l'API (clé ANTHROPIC_API_KEY).";
+  if (status.data && !status.data.configured) return "L'Assistant n'est pas configuré sur l'API.";
   return null;
 }
 
@@ -41,7 +42,17 @@ export function AssistantView() {
   const [loadConversation] = useLazyGetConversationQuery();
   const [sendMessage] = useSendMessageMutation();
   const [opening, setOpening] = useState<"loading" | "failed">();
-  const [exchanges, setExchanges] = useState<Exchange[]>([]);
+  const loaded = useLoadedConversations();
+  const [markRead] = useMarkConversationReadMutation();
+  // Already there at the first render: a notification's orb and title move to their place in it.
+  const [exchanges, setExchanges] = useState<Exchange[]>(() => {
+    const conversation = wantedId && loaded.conversation(wantedId);
+    return conversation ? toExchanges(conversation) : [];
+  });
+  /** Opened for the first time from an automation: its answer unfolds. */
+  const [arriving, setArriving] = useState(() =>
+    wantedId && loaded.isUnread(wantedId) ? wantedId : null,
+  );
   /** Saved conversation on screen, null for a new one. */
   const shownId = useRef<string | null>(null);
   /** Replaced with the conversation on screen, to drop what was still on its way for the last one. */
@@ -80,11 +91,13 @@ export function AssistantView() {
       const reply = sent.messages.find((message) => message.role === "assistant");
       shownId.current = sent.conversation.id;
       window.history.replaceState(null, "", conversationHref(sent.conversation.id));
+      if (!reply) throw new Error("No answer");
       settle({
         status: "done",
-        text: reply?.content ?? "",
+        text: reply.content,
         truncated: sent.truncated,
-        toolCalls: reply?.toolCalls ?? [],
+        toolCalls: reply.toolCalls,
+        saved: { conversationId: sent.conversation.id, messageId: reply.id },
       });
     } catch (error) {
       if (asked === screen.current) settle({ status: "error", message: assistantError(error) });
@@ -105,15 +118,22 @@ export function AssistantView() {
     const current = {};
     screen.current = current;
     shownId.current = id;
-    setExchanges([]);
-    setOpening(id ? "loading" : undefined);
+    const cached = id ? loaded.conversation(id) : undefined;
+    const shown = cached ? toExchanges(cached) : [];
+    const firstOpening = id !== null && (id === arriving || loaded.isUnread(id));
+    setArriving(firstOpening ? id : null);
+    setExchanges(shown);
+    setOpening(id && !cached ? "loading" : undefined);
     if (!id) return;
+    // An answer not read yet starts at the top.
+    if (cached && !firstOpening) scrollToEnd();
     const { data: conversation } = await loadConversation(id);
     if (current !== screen.current) return;
-    setOpening(conversation ? undefined : "failed");
-    if (!conversation) return;
-    setExchanges(toExchanges(conversation.messages));
-    scrollToEnd();
+    if (!cached) setOpening(conversation ? undefined : "failed");
+    if (!conversation || conversation.messages.length === cached?.messages.length) return;
+    // Unless a question was asked meanwhile.
+    setExchanges((list) => (list === shown ? toExchanges(conversation) : list));
+    if (!firstOpening) scrollToEnd();
   };
 
   // Leaving the page: an answer still on its way must not change the next page's address.
@@ -132,6 +152,12 @@ export function AssistantView() {
     if (wantedId !== shownId.current) show(wantedId);
   }, [wantedId]);
 
+  // After `show`, which looks at what is unread.
+  const unreadOpen = conversations?.some(({ id, unread }) => unread && id === wantedId);
+  useEffect(() => {
+    if (unreadOpen && wantedId) markRead(wantedId);
+  }, [unreadOpen, wantedId, markRead]);
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: `show` only uses refs and setters
   useEffect(() => {
     if (requests === seenRequests.current) return;
@@ -148,6 +174,8 @@ export function AssistantView() {
         <ExchangeView
           key={exchange.id}
           exchange={exchange}
+          arriving={i === 0 && arriving !== null && arriving === wantedId}
+          sharedId={i === 0 ? (wantedId ?? undefined) : undefined}
           // Only the last question can be sent again: the saved conversation ends there.
           onRetry={i === last ? () => run(exchange.id, exchange.question) : undefined}
           onAsk={i === last && !unavailable ? send : undefined}

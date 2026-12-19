@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { WelcomeIntro } from "@/components/layout/welcome-intro";
 import { StoreProvider } from "@/components/providers/store-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
@@ -14,8 +15,10 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="fr" className={`${geist.variable} ${geistMono.variable}`}>
+    // suppressHydrationWarning: WelcomeIntro sets an attribute on <html> before React starts.
+    <html lang="fr" className={`${geist.variable} ${geistMono.variable}`} suppressHydrationWarning>
       <body className="font-sans">
+        <WelcomeIntro />
         <StoreProvider>
           <TooltipProvider>{children}</TooltipProvider>
         </StoreProvider>

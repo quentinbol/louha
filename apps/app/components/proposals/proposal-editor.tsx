@@ -1,12 +1,14 @@
 "use client";
 
+import { cn } from "cn";
+import { Send } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { MarkedTextarea } from "@/components/mail/marked-textarea";
 import { Marked } from "@/components/mail/marks";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { useSaveProposalMutation } from "@/lib/api/brain";
+import { useSaveProposalMutation, useSendProposalMutation } from "@/lib/api/brain";
 import type { ContractCard, Facts, Proposal, ProposalChanges } from "@/lib/api/brain-types";
 import {
   type MailTemplate,
@@ -23,13 +25,13 @@ interface ProposalEditorProps {
   card: ContractCard;
   /** Facts computed from the contract card. */
   facts: Facts;
-  /** The contract's draft or validated proposal, if there is one. */
+  /** The contract's draft, validated or sent proposal, if there is one. */
   proposal: Proposal | undefined;
 }
 
 /**
  * The contract figures, then the email: the manager starts from a template, edits, saves and
- * validates. Each contract value quoted in the email is marked in both, with the same number.
+ * validates, then sends it to the client. Each contract value quoted in the email is marked in both, with the same number.
  */
 export function ProposalEditor({ card, facts: cardFacts, proposal }: ProposalEditorProps) {
   const subjectId = useId();
@@ -37,6 +39,7 @@ export function ProposalEditor({ card, facts: cardFacts, proposal }: ProposalEdi
   const [subject, setSubject] = useState(proposal?.subject ?? "");
   const [body, setBody] = useState(proposal?.body ?? "");
   const [saveProposal, saving] = useSaveProposalMutation();
+  const [sendProposal, sending] = useSendProposalMutation();
   const values = useGetMailValuesQuery({
     contract: card.contract.reference,
     proposal: saved?.id,
@@ -52,7 +55,10 @@ export function ProposalEditor({ card, facts: cardFacts, proposal }: ProposalEdi
   const empty = !subject.trim() || !body.trim();
   // {{variables}} the contract has no value for: to fill by hand before validating.
   const leftovers = leftoverVariables(`${subject}\n${body}`);
-  const busy = saving.isLoading;
+  const sent = saved?.status === "envoyee";
+  const busy = saving.isLoading || sending.isLoading;
+  const locked = busy || sent;
+  const ready = saved?.status === "validee" && !dirty;
   const marks = useMemo(
     () => (values ? findMarks(`${subject}\n${body}`, values, quoted) : []),
     [subject, body, values, quoted],
@@ -91,6 +97,19 @@ export function ProposalEditor({ card, facts: cardFacts, proposal }: ProposalEdi
     if (result.data) setSaved(result.data);
   };
 
+  const send = async () => {
+    if (!saved) return;
+    const { error } = await sendProposal(saved.id);
+    if (!error) setSaved({ ...saved, status: "envoyee", sentAt: new Date().toISOString() });
+  };
+
+  const state = () => {
+    if (sent) return saved.sentAt ? `Envoyé le ${formatDate(saved.sentAt)}` : "Envoyé";
+    if (dirty) return "Modifications non enregistrées";
+    if (ready && saved.validatedAt) return `Validé le ${formatDate(saved.validatedAt)}`;
+    return saved ? "Enregistré" : "";
+  };
+
   return (
     <>
       <ContractSummary card={card} facts={cardFacts} marks={marks} />
@@ -100,15 +119,7 @@ export function ProposalEditor({ card, facts: cardFacts, proposal }: ProposalEdi
             <h2 className="text-sm font-semibold">Mail au client</h2>
             <ProposalStatusBadge status={saved?.status} />
           </div>
-          <span className="text-xs text-muted-foreground">
-            {dirty
-              ? "Modifications non enregistrées"
-              : saved?.status === "validee" && saved.validatedAt
-                ? `Validé le ${formatDate(saved.validatedAt)}`
-                : saved
-                  ? "Enregistré"
-                  : ""}
-          </span>
+          <span className="text-xs text-muted-foreground">{state()}</span>
         </div>
 
         <div className="flex flex-col gap-2 border-b px-4 py-3 text-sm">
@@ -126,7 +137,7 @@ export function ProposalEditor({ card, facts: cardFacts, proposal }: ProposalEdi
               id={subjectId}
               value={subject}
               onChange={(event) => setSubject(event.target.value)}
-              disabled={busy}
+              disabled={locked}
               placeholder="Objet du mail"
             />
           </div>
@@ -137,7 +148,7 @@ export function ProposalEditor({ card, facts: cardFacts, proposal }: ProposalEdi
             value={body}
             marks={marks}
             onChange={(event) => setBody(event.target.value)}
-            disabled={busy}
+            disabled={locked}
             aria-label="Texte du mail"
             placeholder="Bonjour, …"
             className="min-h-80"
@@ -167,9 +178,26 @@ export function ProposalEditor({ card, facts: cardFacts, proposal }: ProposalEdi
               L'enregistrement a échoué. Réessayez.
             </p>
           )}
+          {sending.isError && (
+            <p role="alert" className="text-sm text-danger">
+              L'envoi a échoué. Le mail n'est pas marqué comme envoyé.
+            </p>
+          )}
+          {sent && (
+            <p role="status" className="text-sm text-success">
+              {sending.data?.redirected
+                ? "Proposition envoyée à la boîte de test : cette adresse n'est pas autorisée en démonstration."
+                : "Proposition envoyée au client."}
+            </p>
+          )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 border-t bg-muted/40 px-4 py-3">
+        <div
+          className={cn(
+            "flex flex-wrap items-center gap-2 border-t bg-muted/40 px-4 py-3",
+            sent && "hidden",
+          )}
+        >
           <TemplatePicker disabled={busy || !values} onPick={applyTemplate} />
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
             {leftovers.length > 0 && (
@@ -180,14 +208,19 @@ export function ProposalEditor({ card, facts: cardFacts, proposal }: ProposalEdi
             <Button variant="outline" onClick={() => save("brouillon")} disabled={busy || !dirty}>
               Enregistrer
             </Button>
-            <Button
-              onClick={() => save("validee")}
-              disabled={
-                busy || empty || leftovers.length > 0 || (saved?.status === "validee" && !dirty)
-              }
-            >
-              Valider
-            </Button>
+            {ready ? (
+              <Button onClick={send} disabled={busy || !card.client.email}>
+                <Send />
+                {sending.isLoading ? "Envoi…" : "Envoyer au client"}
+              </Button>
+            ) : (
+              <Button
+                onClick={() => save("validee")}
+                disabled={busy || empty || leftovers.length > 0}
+              >
+                Valider
+              </Button>
+            )}
           </div>
         </div>
       </Card>

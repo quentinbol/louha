@@ -1,6 +1,7 @@
 import { Activity } from "./activity.entity";
 import { AiConversation } from "./ai-conversation.entity";
 import { AiMessage } from "./ai-message.entity";
+import { Automation } from "./automation.entity";
 import { Call } from "./call.entity";
 import { Client } from "./client.entity";
 import { Contract } from "./contract.entity";
@@ -14,6 +15,7 @@ import { InterventionPart } from "./intervention-part.entity";
 import { Invoice } from "./invoice.entity";
 import { JobState } from "./job-state.entity";
 import { MailTemplate } from "./mail-template.entity";
+import { OutgoingEmail } from "./outgoing-email.entity";
 import { Part } from "./part.entity";
 import { PasswordReset } from "./password-reset.entity";
 import { Proposal } from "./proposal.entity";
@@ -29,6 +31,7 @@ export {
   Activity,
   AiConversation,
   AiMessage,
+  Automation,
   Call,
   Client,
   Contract,
@@ -42,6 +45,7 @@ export {
   Invoice,
   JobState,
   MailTemplate,
+  OutgoingEmail,
   Part,
   PasswordReset,
   Proposal,
@@ -58,6 +62,7 @@ export const entities = [
   Activity,
   AiConversation,
   AiMessage,
+  Automation,
   Call,
   Client,
   Contract,
@@ -71,6 +76,7 @@ export const entities = [
   JobState,
   Invoice,
   MailTemplate,
+  OutgoingEmail,
   Part,
   PasswordReset,
   Proposal,

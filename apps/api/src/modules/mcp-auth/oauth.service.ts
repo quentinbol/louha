@@ -193,7 +193,7 @@ export const startAuthorization = async (query: Record<string, string | undefine
     attempts: 0,
     expiresAt: Date.now() + PENDING_TTL_MS,
   });
-  return emailPage(id, clientName);
+  return emailPage(id, clientName, new URL(redirectUri).origin);
 };
 
 const sendLoginCode = async (email: string, code: string) => {
@@ -214,13 +214,14 @@ export const continueAuthorization = async (form: Record<string, string | undefi
   if (!login)
     return errorPage("Cette demande de connexion a expiré. Recommencez depuis votre application.");
   const id = form.pending as string;
+  const origin = new URL(login.redirectUri).origin;
 
   if (form.step === "email") {
     const email = (form.email ?? "").trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
-      return emailPage(id, login.clientName, "Email invalide.");
+      return emailPage(id, login.clientName, origin, "Email invalide.");
     if (login.email === email && Date.now() - login.codeSentAt < RESEND_DELAY_MS)
-      return codePage(id, email);
+      return codePage(id, email, origin);
 
     login.email = email;
     login.attempts = 0;
@@ -237,17 +238,18 @@ export const continueAuthorization = async (form: Record<string, string | undefi
         return emailPage(
           id,
           login.clientName,
+          origin,
           "L'envoi du code a échoué. Réessayez dans un instant.",
         );
       }
       login.codeHash = sha256(code);
       login.codeSentAt = Date.now();
     }
-    return codePage(id, email);
+    return codePage(id, email, origin);
   }
 
   if (form.step === "code") {
-    if (!login.email) return emailPage(id, login.clientName);
+    if (!login.email) return emailPage(id, login.clientName, origin);
     login.attempts += 1;
     if (login.attempts > MAX_ATTEMPTS) {
       pending.delete(id);
@@ -258,7 +260,7 @@ export const continueAuthorization = async (form: Record<string, string | undefi
       login.codeHash !== null &&
       timingSafeEqual(given, login.codeHash) &&
       isAllowedEmail(login.email);
-    if (!valid) return codePage(id, login.email, "Code incorrect.");
+    if (!valid) return codePage(id, login.email, origin, "Code incorrect.");
 
     pending.delete(id);
     console.log(`[mcp-auth] ${login.email} signed in for "${login.clientName}"`);

@@ -1,9 +1,10 @@
 "use client";
 
 import { useActionState } from "react";
+import { Button } from "@/components/ui/button";
 import { signIn } from "@/lib/session/actions";
 import { Field, FormError } from "./field";
-import { RoleChoice } from "./role-option";
+import { PasswordField } from "./password-field";
 
 interface Props {
   /** Demo account, pre-filled so a visitor gets in with one click. */
@@ -11,7 +12,7 @@ interface Props {
 }
 
 export function SignInForm({ demo }: Props) {
-  const [state, action] = useActionState(signIn, null);
+  const [state, action, pending] = useActionState(signIn, null);
 
   return (
     <form action={action} className="space-y-6">
@@ -24,10 +25,9 @@ export function SignInForm({ demo }: Props) {
           required
           defaultValue={state?.values?.email ?? demo?.email}
         />
-        <Field
+        <PasswordField
           id="password"
           label="Mot de passe"
-          type="password"
           autoComplete="current-password"
           required
           defaultValue={demo?.password}
@@ -35,7 +35,9 @@ export function SignInForm({ demo }: Props) {
         />
         <FormError message={state?.error} />
       </div>
-      <RoleChoice />
+      <Button type="submit" size="lg" className="w-full" disabled={pending}>
+        {pending ? "Connexion…" : "Se connecter"}
+      </Button>
     </form>
   );
 }

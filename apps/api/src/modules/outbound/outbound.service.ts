@@ -3,6 +3,7 @@ import { categorizeEmail } from "../../common/text";
 import { env } from "../../config/env";
 import { AppDataSource } from "../../database/data-source";
 import { Email } from "../../database/entities";
+import { renderEmail } from "../email-templates/email-templates.service";
 import { resend } from "../inbound/inbound.service";
 import { replyAddressFor, senderAddress } from "./reply-address";
 
@@ -150,12 +151,18 @@ export const sendEmail = async (input: SendEmailInput) => {
   return email;
 };
 
-/** Sends a renewal proposal to the client and marks it sent. */
-export const sendProposal = async (proposalId: string, to?: string) => {
+/**
+ * Sends a renewal proposal to the client and marks it sent. Its own subject and body win,
+ * the renewal email template fills what is empty. Variables work in both.
+ */
+export const sendProposal = async (
+  proposalId: string,
+  { to, senderName }: { to?: string; senderName: string },
+) => {
   if (!UUID.test(proposalId)) throw badRequest("Invalid proposal id");
   const [proposal] = await AppDataSource.query(
-    `SELECT p.*, cl.email AS client_email, ct.reference AS contract_reference
-     FROM proposals p JOIN clients cl ON cl.id = p.client_id JOIN contracts ct ON ct.id = p.contract_id
+    `SELECT p.*, p.annual_price::float AS annual_price, cl.email AS client_email
+     FROM proposals p JOIN clients cl ON cl.id = p.client_id
      WHERE p.id = $1`,
     [proposalId],
   );
@@ -163,22 +170,35 @@ export const sendProposal = async (proposalId: string, to?: string) => {
   if (proposal.status === "signee" || proposal.status === "refusee") {
     throw badRequest(`Proposal is already ${proposal.status}`);
   }
-  if (!proposal.body?.trim()) throw badRequest("Proposal has no body to send");
   const recipient = to ?? proposal.client_email;
   if (!recipient) throw badRequest("The client has no email address: give `to`");
 
+  const { subject, body, missing } = await renderEmail(
+    "renewal",
+    {
+      contract: proposal.contract_id,
+      proposal: { tier: proposal.tier, annualPrice: proposal.annual_price },
+      senderName,
+    },
+    { subject: proposal.subject?.trim() || undefined, body: proposal.body?.trim() || undefined },
+  );
+  if (missing.length > 0) {
+    throw badRequest(`No value for "${missing.join(", ")}" on this contract: edit the email`);
+  }
+
   const email = await sendEmail({
     to: [recipient],
-    subject:
-      proposal.subject?.trim() || `Renouvellement de votre contrat ${proposal.contract_reference}`,
-    text: proposal.body,
+    subject,
+    text: body,
     clientId: proposal.client_id,
     contractId: proposal.contract_id,
     category: "proposition_renouvellement",
   });
-  const [updated] = await AppDataSource.query(
-    `UPDATE proposals SET status = 'envoyee', sent_at = now(), updated_at = now() WHERE id = $1 RETURNING *`,
-    [proposalId],
+  // TypeORM returns [rows, count] for an UPDATE.
+  const [[updated]] = await AppDataSource.query(
+    `UPDATE proposals SET status = 'envoyee', subject = $2, body = $3, sent_at = now(), updated_at = now()
+     WHERE id = $1 RETURNING *`,
+    [proposalId, subject, body],
   );
   return { proposal: updated, email };
 };

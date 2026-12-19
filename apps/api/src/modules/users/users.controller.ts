@@ -1,6 +1,5 @@
 import { Elysia, t } from "elysia";
-import { HttpError } from "../../common/http-error";
-import { currentUser } from "../auth/auth.service";
+import { currentUser, requireAdmin } from "../auth/auth.service";
 import { createUser, deleteUser, getUser, listUsers, updateUser, userEmail } from "./users.service";
 
 const name = t.String({ minLength: 1, maxLength: 100 });
@@ -11,9 +10,7 @@ const params = t.Object({ id: t.String({ format: "uuid" }) });
 
 /** Accounts of the team, managed by the admins (the CEO). */
 export const usersController = new Elysia({ prefix: "/users", tags: ["users"] })
-  .onBeforeHandle(({ request }) => {
-    if (currentUser(request).role !== "admin") throw new HttpError(403, "Admins only");
-  })
+  .onBeforeHandle(requireAdmin)
   .get("/", async () => ({ data: await listUsers() }), {
     detail: { summary: "List the accounts" },
   })

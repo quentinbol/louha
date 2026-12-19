@@ -7,6 +7,7 @@ import { aiController } from "./modules/ai/ai.controller";
 import { authController } from "./modules/auth/auth.controller";
 import { authGuard } from "./modules/auth/auth.guard";
 import { brainController } from "./modules/brain/brain.controller";
+import { emailTemplatesController } from "./modules/email-templates/email-templates.controller";
 import { healthController } from "./modules/health/health.controller";
 import { inboundController } from "./modules/inbound/inbound.controller";
 import { mcpController } from "./modules/mcp/mcp.controller";
@@ -40,7 +41,8 @@ const app = new Elysia()
   .use(oauthController)
   .use(mcpController)
   .use(inboundController)
-  .use(outboundController);
+  .use(outboundController)
+  .use(emailTemplatesController);
 
 for (const resource of resources) app.use(resource);
 

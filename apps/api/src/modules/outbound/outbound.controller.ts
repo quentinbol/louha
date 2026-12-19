@@ -1,4 +1,5 @@
 import { Elysia, t } from "elysia";
+import { currentUser } from "../auth/auth.service";
 import { sendEmail, sendProposal } from "./outbound.service";
 
 // Protected like every route by the auth guard: only signed-in users can send as contact@louha.fr.
@@ -21,9 +22,17 @@ export const outboundController = new Elysia({ tags: ["outbound"] })
     }),
     detail: { summary: "Send an email from contact@louha.fr (new, or a reply to a stored email)" },
   })
-  .post("/brain/proposals/:id/send", ({ params, body }) => sendProposal(params.id, body?.to), {
-    body: t.Optional(
-      t.Object({ to: t.Optional(t.String({ description: "Override the client's email" })) }),
-    ),
-    detail: { summary: "Send a renewal proposal to the client and mark it sent" },
-  });
+  .post(
+    "/brain/proposals/:id/send",
+    ({ params, body, request }) =>
+      sendProposal(params.id, { to: body?.to, senderName: currentUser(request).name }),
+    {
+      body: t.Optional(
+        t.Object({ to: t.Optional(t.String({ description: "Override the client's email" })) }),
+      ),
+      detail: {
+        summary: "Send a renewal proposal to the client and mark it sent",
+        description: "A proposal without subject or body uses the renewal email template.",
+      },
+    },
+  );

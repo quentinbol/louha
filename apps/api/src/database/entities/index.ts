@@ -4,6 +4,7 @@ import { Client } from "./client.entity";
 import { Contract } from "./contract.entity";
 import { Document } from "./document.entity";
 import { Email } from "./email.entity";
+import { EmailTemplate } from "./email-template.entity";
 import { Employee } from "./employee.entity";
 import { Equipment } from "./equipment.entity";
 import { Intervention } from "./intervention.entity";
@@ -26,6 +27,7 @@ export {
   Contract,
   Document,
   Email,
+  EmailTemplate,
   Employee,
   Equipment,
   Intervention,
@@ -49,6 +51,7 @@ export const entities = [
   Contract,
   Document,
   Email,
+  EmailTemplate,
   Employee,
   Equipment,
   Intervention,

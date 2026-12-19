@@ -80,6 +80,11 @@ export const authenticate = async (request: Request): Promise<User> => {
   return user;
 };
 
+/** `beforeHandle` hook of the routes reserved to admins. */
+export const requireAdmin = ({ request }: { request: Request }) => {
+  if (currentUser(request).role !== "admin") throw new HttpError(403, "Admins only");
+};
+
 /** Account behind a request that went through the auth guard. */
 export const currentUser = (request: Request): User => {
   const user = requestUsers.get(request);

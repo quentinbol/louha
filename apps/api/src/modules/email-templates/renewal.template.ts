@@ -62,6 +62,11 @@ export const renewalTemplate = {
     },
     equipment_count: { label: "Nombre de machines couvertes", example: "2" },
     breakdowns_12_months: { label: "Pannes traitées sur 12 mois", example: "3" },
+    preventives_done: { label: "Visites préventives faites sur 12 mois", example: "1" },
+    cost_without_contract: {
+      label: "Coût des interventions sur 12 mois, sans contrat (HT)",
+      example: "915 €",
+    },
     sender_name: { label: "Nom de la personne qui envoie l'email", example: "Anne Durand" },
   },
   subject: "Renouvellement de votre contrat {{ contract_reference }}",
@@ -79,7 +84,7 @@ Pour accepter cette proposition ou nous poser une question, il vous suffit de r�
 Cordialement,
 {{ sender_name }}`,
   resolve: async ({ contract: ref, proposal, senderName }: RenewalContext) => {
-    const { contract, client, status } = await getContractCard(ref, env.REFERENCE_DATE);
+    const { contract, client, status, simulation } = await getContractCard(ref, env.REFERENCE_DATE);
     const currentPlan = contract.tier as PlanName;
     const currentPrice = contract.annual_price as number;
     const newPlan = proposal?.tier ?? currentPlan;
@@ -99,6 +104,8 @@ Cordialement,
       response_time: PLANS[newPlan].responseTime,
       equipment_count: String(contract.equipment_count),
       breakdowns_12_months: String(status.breakdowns12Months),
+      preventives_done: String(status.preventivesDone),
+      cost_without_contract: formatPrice(simulation.payPerVisit),
       sender_name: senderName,
     } satisfies TemplateValues & Record<keyof typeof renewalTemplate.variables, string | null>;
   },

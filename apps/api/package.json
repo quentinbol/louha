@@ -15,13 +15,17 @@
     "db:import": "bun scripts/import-legacy.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
     "@elysiajs/cors": "^1.4.3",
     "@elysiajs/openapi": "^1.4.17",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "elysia": "^1.4.33",
     "jose": "^6.3.1",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
-    "typeorm": "^1.1.4"
+    "resend": "^6.50.0",
+    "typeorm": "^1.1.4",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/bun": "^1.5.0",

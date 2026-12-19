@@ -10,8 +10,14 @@ export class TeamsMessage extends BaseEntity {
   @Column({ type: "varchar", length: 20, nullable: true })
   reference: string | null;
 
+  /** Id of the message in Microsoft Teams (Graph) for live messages: makes the sync idempotent. */
+  @Index({ unique: true })
+  @Column({ type: "varchar", length: 64, nullable: true })
+  externalId: string | null;
+
+  /** "#channel-name", like the legacy export. */
   @Index()
-  @Column({ type: "varchar", length: 40 })
+  @Column({ type: "varchar", length: 120 })
   channel: string;
 
   @Index()
@@ -25,8 +31,16 @@ export class TeamsMessage extends BaseEntity {
   @JoinColumn({ name: "author_id" })
   author?: Relation<Employee> | null;
 
+  /** Display name from Teams when the author is not a known employee. */
+  @Column({ type: "varchar", length: 120, nullable: true })
+  authorName: string | null;
+
   @Column({ type: "text" })
   text: string;
+
+  /** Last edit in Teams (live messages). */
+  @Column({ type: "timestamp", nullable: true })
+  editedAt: Date | null;
 
   @Index()
   @Column({ type: "uuid", nullable: true })

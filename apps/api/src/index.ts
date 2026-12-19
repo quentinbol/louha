@@ -4,13 +4,20 @@ process.env.TZ = "UTC";
 import { app } from "./app";
 import { env } from "./config/env";
 import { AppDataSource } from "./database/data-source";
+import { startInboundSync, stopInboundSync } from "./modules/inbound/inbound.service";
+import { startTeamsSync, stopTeamsSync } from "./modules/inbound/teams.service";
 
 await AppDataSource.initialize();
 
 app.listen({ hostname: "0.0.0.0", port: env.PORT });
 console.log(`API listening on http://${app.server?.hostname}:${app.server?.port}`);
 
+startInboundSync();
+startTeamsSync();
+
 const shutdown = async () => {
+  stopInboundSync();
+  stopTeamsSync();
   await app.stop();
   await AppDataSource.destroy();
   process.exit(0);

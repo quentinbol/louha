@@ -14,6 +14,7 @@ import { basename, join, resolve } from "node:path";
 import { parse } from "csv-parse/sync";
 import type { EntityTarget, ObjectLiteral, QueryRunner } from "typeorm";
 import { endOfTerm } from "../src/common/dates";
+import { categorizeEmail as categorize, normalize } from "../src/common/text";
 import { AppDataSource } from "../src/database/data-source";
 import {
   Call,
@@ -137,15 +138,6 @@ const code = (value?: string | null): string | null => {
     .replace(/[\s-]+/g, "_");
 };
 
-/** Lowercase, no accents, single spaces. */
-const normalize = (value: string): string =>
-  value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/\s+/g, " ")
-    .trim();
-
 /** Words used on Lyon paper slips -> equipment type in the installed base. */
 const MACHINE_WORDS: Record<string, string> = {
   "l'armoire froide": "Armoire réfrigérée",
@@ -177,25 +169,6 @@ const MACHINE_WORDS: Record<string, string> = {
   "le piano": "Fourneau / plaque",
   "la cellule": "Cellule de refroidissement",
   "la cellule de refroidissement": "Cellule de refroidissement",
-};
-
-/** Rule-based triage of an email (subject + body). */
-const categorize = (direction: string, mailbox: string, text: string): string | null => {
-  const t = normalize(text);
-  if (direction === "outbound") {
-    return mailbox.startsWith("contrats@") && t.includes("renouvellement")
-      ? "proposition_renouvellement"
-      : null;
-  }
-  if (t.includes("plus sous contrat") || /^contrat \?/.test(t)) return "plus_sous_contrat";
-  if (mailbox.startsWith("compta@") || /facture .*erreur|avoir/.test(t))
-    return "contestation_facture";
-  if (t.includes("contrat de maintenance")) return "demande_contrat";
-  if (/relance|toujours personne|\?\? technicien/.test(t)) return "relance";
-  if (t.includes("devis")) return "devis";
-  if (/panne|depannage|intervention|urgent|ne (refroidit|marche|fonctionne)/.test(t))
-    return "panne";
-  return "autre";
 };
 
 const LYON_INTERVENTION_TYPES: Record<string, string> = {
@@ -929,6 +902,22 @@ const run = async () => {
         clientsByName.set(name, clientsByName.has(name) ? null : c.id);
       }
 
+      // Customer domains are the client name without spaces/accents, sometimes cut short:
+      // compta@maisonvasseurii18.fr -> "Maison Vasseur II 18".
+      const slug = (value: string) => normalize(value).replace(/[^a-z0-9]/g, "");
+      const clientSlugs = clients.map((c) => ({ id: c.id, slug: slug(c.name) }));
+      const domainCache = new Map<string, string | null>();
+      const clientByDomain = (address: string): string | null => {
+        const domain = address.split("@")[1]?.replace(/\.[a-z]+$/, "");
+        if (!domain || domain.startsWith("brevane")) return null;
+        if (!domainCache.has(domain)) {
+          const key = slug(domain);
+          const matches = key.length >= 8 ? clientSlugs.filter((c) => c.slug.startsWith(key)) : [];
+          domainCache.set(domain, matches.length === 1 ? matches[0].id : null);
+        }
+        return domainCache.get(domain) ?? null;
+      };
+
       const rows = raw.map((m) => {
         const direction = m.de.endsWith("@brevane-fc.fr") ? "outbound" : "inbound";
         const text = `${m.objet ?? ""}\n${m.corps ?? ""}`;
@@ -941,6 +930,7 @@ const run = async () => {
           clientsByEmail.get(external) ??
           (invoiceRef ? invoiceClientIds.get(invoiceRef) : undefined) ??
           (nameInSubject ? clientsByName.get(normalize(nameInSubject)) : undefined) ??
+          clientByDomain(external) ??
           null;
 
         return {

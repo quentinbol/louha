@@ -22,9 +22,18 @@ export class Email extends BaseEntity {
   @Column({ type: "varchar", length: 20, nullable: true })
   reference: string | null;
 
-  /** Groups the messages of a conversation. */
+  /** Id at the email provider (Resend) for live emails: makes ingestion idempotent. */
+  @Index({ unique: true })
+  @Column({ type: "varchar", length: 64, nullable: true })
+  externalId: string | null;
+
+  /** RFC 5322 Message-ID header (live emails): used to thread replies. */
+  @Column({ type: "varchar", length: 255, nullable: true })
+  messageId: string | null;
+
+  /** Groups the messages of a conversation (legacy thread id or root Message-ID). */
   @Index()
-  @Column({ type: "varchar", length: 40 })
+  @Column({ type: "varchar", length: 255 })
   threadKey: string;
 
   @Index()

@@ -31,8 +31,30 @@ export const env = {
   READ_ONLY_IMPORT: Bun.env.READ_ONLY_IMPORT === "true",
   /** "Today" for the contract computations. The dataset was exported on 2026-12-01. */
   REFERENCE_DATE: Bun.env.REFERENCE_DATE ?? "2026-12-01",
-  /** Server-side only, never sent to the frontend. */
-  ANTHROPIC_API_KEY: Bun.env.ANTHROPIC_API_KEY ?? null,
+  /** Public URL of this API, used in links returned to AI assistants. */
+  PUBLIC_API_URL: Bun.env.PUBLIC_API_URL ?? "https://api.louha.fr",
+  /** Resend (inbound emails). Server-side only. */
+  RESEND_API_KEY: Bun.env.RESEND_API_KEY || null,
+  /** Sender of outgoing emails; replies come back through Resend receiving on the same domain. */
+  EMAIL_FROM: Bun.env.EMAIL_FROM ?? "Louha <contact@louha.fr>",
+  /** Signing secret of the Resend webhook (email.received). */
+  RESEND_WEBHOOK_SECRET: Bun.env.RESEND_WEBHOOK_SECRET || null,
+  /** Background sync of received emails, in seconds (0 = off). Catches missed webhooks. */
+  RESEND_SYNC_INTERVAL_SECONDS: Number(Bun.env.RESEND_SYNC_INTERVAL_SECONDS ?? 60),
+  /** Microsoft Teams via Graph (app registration, client credentials). Server-side only. */
+  MS_TENANT_ID: Bun.env.MS_TENANT_ID || null,
+  MS_CLIENT_ID: Bun.env.MS_CLIENT_ID || null,
+  MS_CLIENT_SECRET: Bun.env.MS_CLIENT_SECRET || null,
+  /** Comma-separated team ids to sync; empty = every team the app can see. */
+  TEAMS_TEAM_IDS: (Bun.env.TEAMS_TEAM_IDS ?? "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean),
+  /** Teams polling interval in seconds (0 = off) and how far back the first sync goes. */
+  TEAMS_SYNC_INTERVAL_SECONDS: Number(Bun.env.TEAMS_SYNC_INTERVAL_SECONDS ?? 60),
+  TEAMS_SYNC_LOOKBACK_DAYS: Number(Bun.env.TEAMS_SYNC_LOOKBACK_DAYS ?? 7),
+  /** Claude API key (/ai routes). Server-side only, never sent to the frontend. */
+  CLAUDE_API_KEY: Bun.env.CLAUDE_API_KEY || null,
 } as const;
 
 export const isProduction = env.NODE_ENV === "production";

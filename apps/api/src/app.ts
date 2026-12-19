@@ -3,10 +3,14 @@ import { openapi } from "@elysiajs/openapi";
 import { Elysia } from "elysia";
 import { errorHandler } from "./common/errors";
 import { env } from "./config/env";
+import { aiController } from "./modules/ai/ai.controller";
 import { authController } from "./modules/auth/auth.controller";
 import { authGuard } from "./modules/auth/auth.guard";
 import { brainController } from "./modules/brain/brain.controller";
 import { healthController } from "./modules/health/health.controller";
+import { inboundController } from "./modules/inbound/inbound.controller";
+import { mcpController } from "./modules/mcp/mcp.controller";
+import { outboundController } from "./modules/outbound/outbound.controller";
 import { resources } from "./modules/resources";
 
 const app = new Elysia()
@@ -25,10 +29,14 @@ const app = new Elysia()
   )
   .use(errorHandler)
   .use(authGuard)
-  .get("/", () => ({ name: "louha-api", docs: "/docs" }))
+  .get("/", () => ({ name: "louha-api", docs: "/docs", mcp: "/mcp" }))
   .use(healthController)
   .use(authController)
-  .use(brainController);
+  .use(brainController)
+  .use(aiController)
+  .use(mcpController)
+  .use(inboundController)
+  .use(outboundController);
 
 for (const resource of resources) app.use(resource);
 

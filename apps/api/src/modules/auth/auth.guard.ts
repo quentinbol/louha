@@ -7,6 +7,8 @@ const PUBLIC_ROUTES = new Set([
   "GET /health",
   "POST /auth/signup",
   "POST /auth/login",
+  // Called by Resend, which cannot hold a user token: the handler verifies Resend's signature.
+  "POST /webhooks/resend",
   // A browser cannot send a bearer token when opening the docs page.
   ...(isProduction ? [] : ["GET /docs", "GET /docs/json"]),
 ]);

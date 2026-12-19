@@ -2,7 +2,6 @@
 
 import { skipToken } from "@reduxjs/toolkit/query";
 import { EmptyState, ErrorState } from "@/components/common/feedback";
-import { type Crumb, PageHeader } from "@/components/layout/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useGetClientQuery, useListContractsQuery } from "@/lib/api/resources";
 import { clientStatus } from "@/lib/domain/client-status";
@@ -13,7 +12,7 @@ import { EquipmentCard } from "./equipment-card";
 import { InterventionsCard } from "./interventions-card";
 import { MessagesCard } from "./messages-card";
 
-export function ClientDetailView({ reference, parent }: { reference: string; parent: Crumb }) {
+export function ClientDetailView({ reference }: { reference: string }) {
   const { data: client, error, isLoading, refetch } = useGetClientQuery(reference);
   const contracts = useListContractsQuery(client ? { clientId: client.id, limit: 1 } : skipToken);
 
@@ -28,19 +27,22 @@ export function ClientDetailView({ reference, parent }: { reference: string; par
 
   return (
     <>
-      <PageHeader
-        crumbs={[parent, { label: client.name }]}
-        title={client.name}
-        description={[
-          client.reference,
-          client.segment,
-          client.city,
-          `agence ${BRANCH_LABEL[client.branch]}`,
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-        actions={<ClientStatusBadge status={status} />}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <div className="min-w-0">
+          <h1 className="text-lg font-semibold tracking-[-0.01em]">{client.name}</h1>
+          <p className="text-sm text-muted-foreground">
+            {[
+              client.reference,
+              client.segment,
+              client.city,
+              `agence ${BRANCH_LABEL[client.branch]}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+        </div>
+        <ClientStatusBadge status={status} />
+      </div>
       <ContractSummary client={client} contract={contract} status={status} />
       {/* Side by side, both cards stretch to the taller one. A card with almost nothing to show
           would leave a blank area, so it marks itself data-compact and the row stacks instead. */}

@@ -1,5 +1,6 @@
 import {
   CalendarClock,
+  ChartColumn,
   FileText,
   Inbox,
   LayoutDashboard,
@@ -25,6 +26,7 @@ export const NAV: Record<Role, NavItem[]> = {
     { href: "/echeances", label: "Échéances", icon: CalendarClock },
     { href: "/modeles", label: "Modèles de mails", icon: FileText },
     { href: "/clients", label: "Clients", icon: Users },
+    { href: "/analytique", label: "Analytique", icon: ChartColumn },
     { href: "/assistant", label: "Assistant", icon: Sparkles },
     // Vue mise de côté (voir app/(espace)/contrats/_perdus/page.tsx) :
     // { href: "/contrats/perdus", label: "Contrats perdus", icon: FileX2 },

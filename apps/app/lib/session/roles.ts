@@ -25,6 +25,7 @@ export const ROLES: Record<Role, RoleConfig> = {
       "/boite-de-reception",
       "/echeances",
       "/modeles",
+      "/analytique",
       "/clients",
       "/clients/*",
       "/assistant",

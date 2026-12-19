@@ -18,7 +18,7 @@ export class User extends BaseEntity {
   name: string;
 
   /** admin = manages the accounts of the team. */
-  @Column({ type: "varchar", length: 10, default: "member" })
+  @Column({ type: "varchar", length: 10, default: "user" })
   role: UserRole;
 
   /** Set with a temporary password: only changing it is allowed until then. */

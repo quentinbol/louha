@@ -42,7 +42,7 @@ export const createUser = async (input: { email: string; name: string; role?: Us
     users().create({
       email,
       name: input.name,
-      role: input.role ?? "member",
+      role: input.role ?? "user",
       passwordHash: await hashPassword(temporaryPassword),
       mustChangePassword: true,
     }),

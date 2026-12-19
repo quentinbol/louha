@@ -4,8 +4,8 @@ import { currentUser } from "../auth/auth.service";
 import { createUser, deleteUser, getUser, listUsers, updateUser, userEmail } from "./users.service";
 
 const name = t.String({ minLength: 1, maxLength: 100 });
-const role = t.Union([t.Literal("admin"), t.Literal("member")], {
-  description: "admin = can manage the accounts (default: member)",
+const role = t.Union([t.Literal("admin"), t.Literal("user")], {
+  description: "admin = can manage the accounts (default: user)",
 });
 const params = t.Object({ id: t.String({ format: "uuid" }) });
 

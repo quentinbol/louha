@@ -1,6 +1,8 @@
-import { Elysia } from "elysia";
+import { Elysia, t } from "elysia";
 import { env } from "../../config/env";
+import { runJob } from "../jobs/scheduler";
 import { inboundStatus, ingestReceivedEmail, resend } from "./inbound.service";
+import { deliverMockMessages } from "./teams.mock";
 import { teamsStatus } from "./teams.service";
 
 export const inboundController = new Elysia({ tags: ["inbound"] })
@@ -34,6 +36,41 @@ export const inboundController = new Elysia({ tags: ["inbound"] })
       return { received: true, ignored: event.type };
     },
     { parse: "none", detail: { hide: true } },
+  )
+  .post(
+    "/inbound/teams/mock",
+    async ({ body }) => {
+      const messages = await deliverMockMessages(body ?? {});
+      // Read them right away instead of waiting for the next 5-minute run.
+      const deadlines = body?.extract === false ? null : await runJob("message_deadlines");
+      return { delivered: messages, deadlines };
+    },
+    {
+      body: t.Optional(
+        t.Object({
+          text: t.Optional(
+            t.String({
+              maxLength: 4000,
+              description: "Your own message; empty = next scripted one",
+            }),
+          ),
+          channel: t.Optional(t.String({ maxLength: 100, examples: ["#commerce"] })),
+          author: t.Optional(
+            t.String({ maxLength: 120, description: "Employee name, e.g. Rachid Masson" }),
+          ),
+          count: t.Optional(
+            t.Integer({ minimum: 1, maximum: 8, description: "Scripted messages to deliver" }),
+          ),
+          extract: t.Optional(
+            t.Boolean({ description: "Run the deadline job right after (default true)" }),
+          ),
+        }),
+      ),
+      detail: {
+        summary:
+          "Teams simulation (until Microsoft 365 is connected): deliver a channel message as if it came from Teams",
+      },
+    },
   )
   .get(
     "/inbound/status",

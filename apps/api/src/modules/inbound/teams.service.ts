@@ -232,6 +232,8 @@ export const teamsStatus = async () => {
   );
   return {
     ...status,
+    /** "graph" = real Microsoft Teams; "simulation" = POST /inbound/teams/mock. */
+    mode: graphConfigured ? "graph" : "simulation",
     syncIntervalSeconds: graphConfigured ? env.TEAMS_SYNC_INTERVAL_SECONDS : 0,
     ...counts,
   };
